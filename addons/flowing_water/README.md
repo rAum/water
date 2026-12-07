@@ -144,7 +144,10 @@ to make the ribbon a little wider than the channel.
 **Rocks in the water**: the surface never stops short of a rock. Cells
 under an obstacle are filled from the water around them, so flow, foam and
 waves run right up to it and the rock simply stands in the water, with a
-wake behind it. A rock in a waterfall's path parts the sheet: water falls
+wake behind it. Behind every rock wider than three cells the water turns: a
+pair of eddies runs back towards it at about a third of the river's speed.
+Floating things feel them too. `eddies` on the river sets their strength at
+the next bake (0 = slack water only). A rock in a waterfall's path parts the sheet: water falls
 on both sides, with a gap below the rock and a splash on top.
 
 Rivers longer than 1 km are split into segments with their own textures,
@@ -174,7 +177,7 @@ A **WaterJunction** links one end of a river to a pond
   and fades out, drawn above the pond (render priority + 2 mm lift, so the
   two surfaces never flicker), while standing waves, foam, stretch and all
   style parameters blend from river to pond values. Both bodies must use
-  the same shader variant (realistic/stylized); the editor warns if not.
+  the same shader variant (stylized or not; realistic and flow textures mix); the editor warns if not.
 
 A waterfall into a pond is just a river whose last rows are a fall: plunge
 foam, mist and ripples appear at the landing point.
@@ -203,10 +206,49 @@ duplicate a preset from `styles/`:
 | `lowland` | Slow lowland river: green-brown, about half a metre of visibility, glassy slicks |
 | `peat` | Forest/bog water: clear but stained dark amber by tannins |
 | `muddy` | After heavy rain: opaque ochre, dirty foam |
+| `rapids` | `clear_mountain` water with higher standing waves, for fast boulder rivers |
 | `stylized` | Saturated blue-green, soft colour bands, hard foam edges |
 | `toon` | Three flat colour bands, thick white foam lines, sharp highlights |
 
 `lowland`, `peat` and `muddy` are meant for wide, slow rivers.
+
+### Flow textures
+
+This is the default: all presets but `stylized` and `toon`, new styles, and
+bodies without a style draw their detail from wave and foam maps. Set a
+style's `shader_variant` to **Realistic** for the older procedural noise. The idea is Source-engine water: two normal maps sliding over each
+other at different speeds, plus a foam map. There the speed is one number per
+surface; here it comes from the bake:
+
+- **Every reach runs at its own speed.** The maps are laid out along the
+  river by *travel time* (the integral of reference speed / baked speed), so
+  scrolling them at one rate moves them at the speed of the current, without
+  resets or shear, and stretches them where the water accelerates.
+- **Around rocks** the same map runs at several speeds at once (backwards,
+  at rest, at half the current, ...) and every pixel takes the one nearest to
+  its own baked speed; two short-lived flow phases carry the small rest. So
+  foam in an eddy really runs back upstream. (Not on the Low preset, which
+  has no flow phases: it follows the speed along the river, not across it.)
+- **Layers**: the chop rides at `chop_speed` (1.0) of the current, the swell
+  at `swell_speed` (0.6), the foam always at the full speed.
+- **White water from speed**: `speed_whitewater` adds foam where the Froude
+  number (speed against the speed of shallow waves) passes 1, on top of the
+  baked foam mask. More discharge whitens a river by itself.
+
+On a **pond** the two wave maps run over each other with the wind, each at
+the speed waves of its length have, and the foam a river brings in drifts with
+the pond's baked current, drawn out into lines along the wind. Falling sheets
+are the same in both variants.
+
+The built-in maps are computed, not painted: millions of specks drift on a
+simulated turbulent surface until they gather in lines, as foam does. They
+tile by construction.
+
+To use your own maps, set `wave_maps` (rg = slopes of the chop, ba = slopes of
+the swell) and `foam_map` (r = survival threshold with a flat histogram,
+g = shade, ba = relief slopes). Slopes are dh/du, dh/dv with v downstream and
+0.5 = flat. The maps must tile, and no column of the foam map may be whiter
+than the rest, or it draws a permanent lane down the river.
 
 ### From clear to muddy
 
@@ -283,7 +325,8 @@ has no depth buffer, so there the alternative is material-side:
 `water_caustics()` in `render/water_receiver.gdshaderinc` (the shipped
 rock material has a `material_caustics` switch for it).
 
-Two compiled shader variants (pick per style): **Realistic** (physically
+Three compiled shader variants (pick per style): **Flow Textures** (the
+default, see above), **Realistic** (physically
 based, refraction, depth-buffer thickness) and **Stylized** (banded depth
 colour, hard foam edges, shoreline foam lines, optional depth-gradient
 texture, sharp highlights - and the cheapest to render).

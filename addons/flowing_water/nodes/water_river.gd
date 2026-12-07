@@ -57,6 +57,12 @@ const END_REACH := MARGIN + ROW_STEP
 		waterfall_threshold = v
 		_falls_valid = false
 		_mark_dirty()
+## How hard the water turns back in the eddies behind rocks (next bake).
+## 0 = only slack water there.
+@export_range(0.0, 1.5) var eddies := 1.0:
+	set(v):
+		eddies = v
+		_mark_dirty()
 ## Cells across the channel in the bake grid.
 @export_range(16, 96) var cells_across := 48
 ## When snapping to terrain, the surface sits this high above the bed.
@@ -1235,6 +1241,7 @@ func solve_prepared(datas: Array, first_inlet: Array, progress: Callable = Calla
 		var params := WaterBaker.BakeParams.new()
 		params.discharge = discharge
 		params.waterfall_threshold = waterfall_threshold
+		params.eddies = eddies
 		params.inlet_flux = inlet_flux
 		params.inlet_foam = inlet_foam
 		params.inlet_aeration = inlet_aer
@@ -1353,7 +1360,7 @@ func _make_materials() -> void:
 
 func _refresh_shaders() -> void:
 	var mgr := _manager()
-	var variant := style.shader_variant if style != null else WaterStyle.Variant.REALISTIC
+	var variant := WaterStyle.or_default(style).shader_variant
 	if mgr != null:
 		_material.shader = mgr.shader_for(variant, false)
 		_far_material.shader = mgr.shader_for(variant, true)
@@ -1365,6 +1372,8 @@ func _refresh_shaders() -> void:
 
 
 static func _shader_fallback(variant: int) -> String:
+	if variant == WaterStyle.Variant.FLOW_TEXTURES:
+		return "res://addons/flowing_water/render/water_flowtex_full.gdshader"
 	return "res://addons/flowing_water/render/water_stylized.gdshader" \
 		if variant == WaterStyle.Variant.STYLIZED \
 		else "res://addons/flowing_water/render/water_full.gdshader"
@@ -1379,9 +1388,9 @@ func _apply_style() -> void:
 		return
 	_refresh_shaders()
 	for m in _materials():
-		if style != null:
-			style.apply_to_material(m)
-			style.apply_to_material(m, "style_b_")
+		var look := WaterStyle.or_default(style)
+		look.apply_to_material(m)
+		look.apply_to_material(m, "style_b_")
 		var mgr := _manager()
 		if mgr != null:
 			m.set_shader_parameter("vertex_wave_max_dist", mgr.vertex_wave_distance())
@@ -1406,8 +1415,80 @@ func _bind_baked_textures() -> void:
 	for m in _materials():
 		m.set_shader_parameter("flow_tex", baked_segments[0].flow_tex)
 		m.set_shader_parameter("aux_tex", baked_segments[0].aux_tex)
+	_bind_travel()
 	_seg_mats.clear()
 	_lod_dirty = true
+
+
+## Metres of river per entry of the travel table.
+const TRAVEL_STEP := 1.0
+## How far the painted maps follow the current's changes of speed by
+## stretching: 1 = all the way (a 6x faster chute stretches them 6x), 0 = one
+## speed for the whole river. The flow phases make up the difference.
+const TRAVEL_STRETCH := 0.8
+var _travel_tex: ImageTexture
+var _travel_speed := 1.0
+## The bake _travel_tex was made from (its per-row arrays never stream out).
+var _travel_of: Array = []
+
+
+func _bind_travel() -> void:
+	if WaterStyle.or_default(style).shader_variant != WaterStyle.Variant.FLOW_TEXTURES:
+		return
+	if _travel_tex == null or _travel_of != baked_segments:
+		var table := _travel_table()
+		_travel_speed = table[0]
+		_travel_tex = ImageTexture.create_from_image(table[1])
+		_travel_of = baked_segments.duplicate()
+	for m in _materials():
+		m.set_shader_parameter("travel_tex", _travel_tex)
+		m.set_shader_parameter("travel_step", TRAVEL_STEP)
+		m.set_shader_parameter("travel_speed", _travel_speed)
+
+
+## For the flow-texture shaders: [reference speed (m/s), Image(RGF)] with one
+## texel per TRAVEL_STEP metres: r = ride coordinate, the integral of
+## reference / bulk speed down the river, g = that bulk speed. A map scrolled
+## at the reference speed in ride coordinates moves at the bulk speed in metres.
+func _travel_table() -> Array:
+	var n := maxi(int(ceil(curve.get_baked_length() / TRAVEL_STEP)) + 1, 2)
+	var raw := PackedFloat32Array()
+	raw.resize(n)
+	for k in n:
+		var s := float(k) * TRAVEL_STEP
+		var seg := mini(_segment_of(s), baked_segments.size() - 1)
+		var data := baked_segments[seg]
+		var v := 0.0
+		if data != null and not data.row_mean_speed.is_empty():
+			var j := int((s - _segment_range(seg).x) / data.cell_length)
+			v = data.row_mean_speed[clampi(j, 0, data.row_mean_speed.size() - 1)]
+		raw[k] = maxf(v, 0.05)
+	# the bulk of the water eases in and out of a constriction
+	var bulk := PackedFloat32Array()
+	bulk.resize(n)
+	var log_sum := 0.0
+	for k in n:
+		var acc := 0.0
+		var wsum := 0.0
+		for o in range(-3, 4):
+			var w := 4.0 - absf(float(o))
+			acc += raw[clampi(k + o, 0, n - 1)] * w
+			wsum += w
+		bulk[k] = acc / wsum
+		log_sum += log(bulk[k])
+	var ref := exp(log_sum / float(n))
+	var px := PackedFloat32Array()
+	px.resize(n * 2)
+	var ride := 0.0
+	var prev := 0.0
+	for k in n:
+		var v := ref * pow(bulk[k] / ref, TRAVEL_STRETCH)
+		if k > 0:
+			ride += TRAVEL_STEP * ref * 0.5 * (1.0 / v + 1.0 / prev)
+		prev = v
+		px[k * 2] = ride
+		px[k * 2 + 1] = v
+	return [ref, Image.create_from_data(n, 1, false, Image.FORMAT_RGF, px.to_byte_array())]
 
 
 ## Near/far materials for a segment; segment 0 shares the river materials,

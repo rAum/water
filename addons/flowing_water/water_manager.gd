@@ -265,6 +265,7 @@ func _ready() -> void:
 func _precompile_shaders() -> void:
 	for f in ["water_full", "water_deck", "water_low", "water_far",
 			"water_stylized", "water_stylized_low", "water_stylized_far",
+			"water_flowtex_full", "water_flowtex_deck", "water_flowtex_low", "water_flowtex_far",
 			"water_spray", "water_rain", "rock_receiver"]:
 		load(ADDON + "render/" + f + ".gdshader")
 
@@ -771,6 +772,8 @@ func shader_for(style_variant: int, far: bool) -> Shader:
 			name = "water_stylized_low"
 		else:
 			name = "water_stylized"
+	elif style_variant == WaterStyle.Variant.FLOW_TEXTURES:
+		name = "water_flowtex_" + ("far" if far else suffix)
 	else:
 		if far:
 			name = "water_far"

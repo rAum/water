@@ -39,7 +39,7 @@ GDExtension, nothing to compile.
     <td><img src="docs/images/clip_flow.gif" alt="Raising the river's discharge: the flow is re-baked live and runs faster and whiter" width="320"></td>
   </tr>
   <tr>
-    <td align="center">Eight style presets, from glacial to muddy to toon</td>
+    <td align="center">Style presets, from glacial to muddy to toon</td>
     <td align="center">More water: the flow is re-baked live</td>
   </tr>
 </table>

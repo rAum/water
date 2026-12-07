@@ -22,6 +22,7 @@ const OBSTACLE_EPSILON := 0.07
 const MAX_DRAWDOWN := 0.07           # deepest the drawn surface dips (m)
 const MAX_SPEED := 7.0
 const MANNING_K := 25.0              # prototype: 25 * depth^(2/3) * sqrt(S)
+const EDDY_BACK := 0.35              # back-current of an eddy / speed of the river
 const GRAVITY2 := 19.62              # 2 * g
 const COMPUTE_MIN_CELLS := 16000     # below this GDScript is fast enough
 
@@ -71,6 +72,8 @@ class BakeParams:
 	var waterfall_threshold := 0.3            # slope above which a row is a fall
 	var plunge_length := 2.7                  # m of plunge foam below a fall
 	var pressure_iterations := 100
+	## How hard the water turns back behind rocks (0 = slack water only).
+	var eddies := 1.0
 	var use_compute := true
 	## Optional inlet flux profile for row 0 (m^3/s per cell). When set, it
 	## replaces the Manning guess on row 0 (pond -> river outlets).
@@ -589,6 +592,10 @@ static func bake(data: WaterData, p: BakeParams, progress: Callable = Callable()
 					wake[k] = (1.0 - float(n) / 13.0) * smoothstep(0.08, 0.5, here)
 					break
 
+	# (after the wakes: they are traced along the current that made them)
+	if not p.pond_mode and p.eddies > 0.0:
+		_add_eddies(vx, vz, depth, solid, obst, air, fall_row, row_mean, data, p.eddies)
+
 	# plunge factor per row: rows within the plunge length after a fall
 	# section; higher falls churn a longer reach
 	var plunge_row := PackedFloat32Array()
@@ -976,6 +983,137 @@ static func _find_brinks(data: WaterData, depth: PackedFloat32Array, fall_row: P
 ## two shallow cells passes far less than one in the channel, so the
 ## projection sends the water AROUND a rock's shallow shoulders instead of
 ## over them. Relative to the mean depth so the solve stays well scaled.
+## The pressure solve knows no friction, so water closes smoothly behind a
+## rock and nothing ever turns. Real water lets go of the rock's sides: behind
+## it a pair of eddies forms, running back up towards the rock in the middle.
+## This adds that pair to every rock. It is a stream function on the corners of
+## the cells, zero wherever a corner touches solid ground, and the flow is its
+## curl: what runs back in the middle runs down the sides, no water is made or
+## lost in any cell and none runs into a rock or a bank.
+static func _add_eddies(vx: PackedFloat32Array, vz: PackedFloat32Array, depth: PackedFloat32Array,
+		solid: PackedByteArray, obst: PackedByteArray, air: PackedByteArray, fall_row: PackedByteArray,
+		row_mean: PackedFloat32Array, data: WaterData, strength: float) -> void:
+	var nx := data.cells_across
+	var nz := data.rows
+	var dz := data.cell_length
+	var cx := nx + 1
+	var psi := PackedFloat32Array()
+	psi.resize(cx * (nz + 1))
+	var seen := PackedByteArray()
+	seen.resize(nx * nz)
+	for start in nx * nz:
+		if obst[start] == 0 or seen[start] == 1:
+			continue
+		# one rock: its cells, its widest row, where it ends downstream
+		seen[start] = 1
+		var stack := PackedInt32Array([start])
+		var lo := {}
+		var hi := {}
+		while not stack.is_empty():
+			var k := stack[stack.size() - 1]
+			stack.remove_at(stack.size() - 1)
+			var i := k % nx
+			var j := k / nx
+			lo[j] = mini(lo.get(j, i), i)
+			hi[j] = maxi(hi.get(j, i), i)
+			for nb: int in [k - 1 if i > 0 else -1, k + 1 if i < nx - 1 else -1,
+					k - nx if j > 0 else -1, k + nx if j < nz - 1 else -1]:
+				if nb >= 0 and obst[nb] == 1 and seen[nb] == 0:
+					seen[nb] = 1
+					stack.append(nb)
+		var width := 0.0
+		var j_end := 0
+		var run := 0.0
+		for j: int in lo:
+			width = maxf(width, float(hi[j] - lo[j] + 1) * data.row_cell_width[j])
+			j_end = maxi(j_end, j)
+			run = maxf(run, row_mean[j])
+		var dx := data.row_cell_width[j_end]
+		# too small for the grid to turn water behind it, or hardly a current
+		if width < 3.0 * dx or width < 0.35 or run < 0.3:
+			continue
+		# the middle of the lee side
+		var mid := 0.0
+		var cnt := 0.0
+		for j: int in lo:
+			if j >= j_end - 1:
+				mid += 0.5 * float(lo[j] + hi[j] + 1)
+				cnt += 1.0
+		mid /= cnt
+		var length := clampf(width * 1.9, 5.0 * dz, 4.0)
+		var j_last := mini(j_end + 1 + int(ceil(length / dz)), nz - 1)
+		# per row of the lee: the current the solve left there, and the depth
+		var rest := PackedFloat32Array()
+		var h := PackedFloat32Array()
+		var falls := false
+		var ic := clampi(int(mid), 1, nx - 2)
+		for j in range(j_end + 1, j_last + 1):
+			falls = falls or fall_row[j] == 1 or air[j * nx + ic] == 1
+			var sv := 0.0
+			var sh := 0.0
+			var n := 0
+			for jj in range(maxi(j - 1, j_end + 1), mini(j + 1, j_last) + 1):
+				for i in range(ic - 1, ic + 2):
+					if solid[jj * nx + i] == 0:
+						sv += vz[jj * nx + i]
+						sh += depth[jj * nx + i]
+						n += 1
+			rest.append(maxf(sv / float(n), 0.0) if n > 0 else 0.0)
+			h.append(sh / float(n) if n > 0 else 0.0)
+		if falls or rest.size() < 3:
+			continue
+		var a := 0.55 * width
+		for j in range(j_end + 1, j_last + 1):
+			var t := (float(j - j_end - 1) + 0.5) * dz / length
+			if t >= 1.0:
+				break
+			var g := 6.75 * t * (1.0 - t) * (1.0 - t)
+			# the middle runs back at about a third of the current
+			var back := (rest[j - j_end - 1] + EDDY_BACK * run) * minf(strength, 1.5)
+			for i in range(1, nx):
+				var x := (float(i) - mid) * data.row_cell_width[j]
+				if absf(x) < 3.0 * a:
+					psi[j * cx + i] -= back * h[j - j_end - 1] * g * x * exp(-x * x / (a * a))
+	# no flow through solid ground: the stream function is flat along it
+	for j in nz + 1:
+		for i in cx:
+			var c := j * cx + i
+			if psi[c] == 0.0:
+				continue
+			if i == 0 or i == nx or j == 0 or j == nz:
+				psi[c] = 0.0
+				continue
+			var k := j * nx + i
+			if solid[k] == 1 or solid[k - 1] == 1 or solid[k - nx] == 1 or solid[k - nx - 1] == 1:
+				psi[c] = 0.0
+	for j in nz:
+		var dxj := data.row_cell_width[j]
+		for i in nx:
+			var k := j * nx + i
+			if solid[k] == 1 or air[k] == 1:
+				continue
+			var c := j * cx + i
+			var p00 := psi[c]
+			var p10 := psi[c + 1]
+			var p01 := psi[c + cx]
+			var p11 := psi[c + cx + 1]
+			if p00 == 0.0 and p10 == 0.0 and p01 == 0.0 and p11 == 0.0:
+				continue
+			var hh := maxf(depth[k], 0.06)
+			# (shallows beside the eddy would race: the same water, less depth)
+			var u := vx[k] - 0.5 * (p01 - p00 + p11 - p10) / dz / hh
+			var v := vz[k] + 0.5 * (p10 - p00 + p11 - p01) / dxj / hh
+			var m := sqrt(u * u + v * v)
+			var top := minf(MAX_SPEED, maxf(1.8 * row_mean[j], sqrt(vx[k] * vx[k] + vz[k] * vz[k])))
+			if v < 0.0:
+				top = minf(top, 1.5 * EDDY_BACK * row_mean[j] * maxf(strength, 1.0))
+			if m > top:
+				u *= top / m
+				v *= top / m
+			vx[k] = u
+			vz[k] = v
+
+
 static func _depth_k(da: float, db: float, h_ref: float) -> float:
 	return clampf(0.5 * (maxf(da, 0.0) + maxf(db, 0.0)) / maxf(h_ref, 0.05), 0.08, 3.0)
 

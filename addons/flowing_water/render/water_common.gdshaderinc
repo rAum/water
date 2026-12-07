@@ -21,6 +21,27 @@ uniform sampler2D fall_tex : filter_linear_mipmap_anisotropic, repeat_enable, hi
 // bubbles. r = survival threshold (mean 0.5), g = shade, ba = dome slopes.
 uniform sampler2D foam_tex : filter_linear_mipmap_anisotropic, repeat_enable;
 
+#ifdef FLOW_TEXTURES
+// Painted maps that ride the current (WaterStyle.Variant.FLOW_TEXTURES).
+// waves: rg = slopes of the chop, ba = slopes of the swell
+// streaks: r = survival threshold (flat histogram), g = shade, ba = relief
+uniform sampler2D flow_waves_tex : filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D flow_streaks_tex : filter_linear_mipmap_anisotropic, repeat_enable;
+// One texel per travel_step metres of the river: r = ride coordinate (m),
+// g = bulk speed of the current (m/s). See WaterRiver._travel_table().
+uniform sampler2D travel_tex : filter_nearest, repeat_disable;
+uniform float travel_step = 1.0;
+uniform float travel_speed = 0.0;    // m/s at which the maps keep their painted size; 0 = no river (pond)
+// metres per tile and speed relative to the current, per map
+uniform float flowtex_chop_tile = 2.2;
+uniform float flowtex_swell_tile = 4.7;
+uniform float flowtex_foam_tile = 3.0;
+uniform float flowtex_chop_speed = 1.0;
+uniform float flowtex_swell_speed = 0.6;
+uniform float flowtex_whitewater = 1.0;
+varying vec2 v_ride;        // ride coordinate (m), bulk speed (m/s)
+#endif
+
 // Debug view: 0 final, 1 flow speed, 2 foam mask, 3 depth.
 uniform int debug_view = 0;
 
@@ -169,6 +190,88 @@ vec4 flow_phases(vec2 uvm, vec2 flow, float scale, float period, float jit, floa
 	}
 	return acc / 1.5;
 }
+
+#ifdef FLOW_TEXTURES
+// Half-Life 2 scrolls two copies of a normal map over each other at different
+// speeds: their interference never repeats and reads as running water. That
+// takes one speed for the whole surface. A river has a speed of its own at
+// every point, and scrolling each point at its own speed shears the map apart
+// within seconds.
+//
+// So the maps are not laid out in metres but in travel time: the ride
+// coordinate is the integral of (reference speed / bulk speed) down the
+// river. Scrolled at ONE rate in that space, the map moves at the bulk speed
+// everywhere in metres, with no reset and no shear, and it is stretched where
+// the water accelerates and bunched up where it slackens, as foam really is.
+// A layer that runs at a fraction of the current uses the same coordinate
+// with a slower clock.
+//
+// What is left is where the water does not run with the bulk: slack water
+// and eddies behind a rock, the fast thread beside it. For that there is not
+// one scroll but a ladder of them, the carriers: the same map standing still,
+// at half the bulk speed, at the bulk speed, one and a half times... (and
+// backwards, for eddies). Each is whole and never resets. Every pixel takes
+// the carrier nearest to its own speed, with a short cross-fade to the next.
+// The remainder (at most about a quarter of the bulk speed, and whatever runs
+// across the river) is small enough for two flow phases to carry unsmeared.
+//   `vel` = local velocity in ride metres per second, `corr_m` = size of the
+//   map's features. travel_speed 0 = no river (a pond): one carrier, at rest.
+const float CARRIER_STEP = 0.5;
+
+vec4 ride_carrier(sampler2D tex, vec2 ride, vec2 vel, float c, float tile, float rate, float period, float corr_m, float jit, float t, vec2 gx, vec2 gy) {
+	float run = c * travel_speed;
+	// (fract: keeps the precision of the uv as the clock runs on)
+	vec2 uv = ride / tile - vec2(0.0, fract(t * rate * run / tile));
+#if FLOW_TEXTURES >= 2
+	vec2 dev = (vel - vec2(0.0, run)) * rate;
+	// Off the bulk speed means close to a rock, where the speed changes within
+	// a hand's width and shears a pattern apart: there it lives shorter.
+	// (one life per carrier, never per pixel: phases must not shear either)
+	if (travel_speed > 0.001) {
+		period *= c == 1.0 ? 1.0 : (abs(c - 1.0) < 0.6 ? 0.6 : 0.4);
+		jit += c * 0.37;
+	}
+	// past about a metre of drift a phase only smears: let go there
+	float reach = length(dev) * period * 0.5;
+	dev /= sqrt(1.0 + reach * reach);
+	float ph = fract(t / period + jit);
+	float ph2 = fract(ph + 0.5);
+	float w = 1.0 - abs(2.0 * ph - 1.0);
+	vec4 a = textureGrad(tex, uv - dev * (ph - 0.5) * period / tile, gx, gy) - 0.5;
+	vec4 b = textureGrad(tex, uv - dev * (ph2 - 0.5) * period / tile, gx, gy) - 0.5;
+	// Averaging two unrelated patterns flattens them, and the flattening
+	// pulses with the phase. Divide by what the average loses, which depends
+	// on how far apart the two reads are (equal reads lose nothing).
+	float apart = length(dev) * period * 0.5 / corr_m;
+	float corr = exp(-apart * apart);
+	float w2 = 1.0 - w;
+	return (a * w + b * w2) / sqrt(w * w + w2 * w2 + 2.0 * w * w2 * corr);
+#else
+	// (no phases: a pond's foam at least drifts with the wind, all as one)
+	uv.y -= travel_speed > 0.001 ? 0.0 : fract(t * 0.06 / tile);
+	return textureGrad(tex, uv, gx, gy) - 0.5;
+#endif
+}
+
+vec4 ride_sample(sampler2D tex, vec2 ride, vec2 vel, float tile, float rate, float period, float corr_m, float jit, float t) {
+	// (explicit gradients: the carrier changes between neighbouring pixels)
+	vec2 gx = dFdx(ride) / tile;
+	vec2 gy = dFdy(ride) / tile;
+#ifdef FLOW_TEXTURES_FAR
+	return 0.5 + ride_carrier(tex, ride, vel, 1.0, tile, rate, period, corr_m, jit, t, gx, gy);
+#else
+	float rung = travel_speed > 0.001 ? clamp(vel.y / travel_speed, -1.0, 3.0) / CARRIER_STEP : 0.0;
+	float lo = floor(rung);
+	float f = smoothstep(0.3, 0.7, rung - lo);
+	if (f < 0.004 || f > 0.996) {
+		return 0.5 + ride_carrier(tex, ride, vel, (lo + step(0.5, f)) * CARRIER_STEP, tile, rate, period, corr_m, jit, t, gx, gy);
+	}
+	vec4 a = ride_carrier(tex, ride, vel, lo * CARRIER_STEP, tile, rate, period, corr_m, jit, t, gx, gy);
+	vec4 b = ride_carrier(tex, ride, vel, (lo + 1.0) * CARRIER_STEP, tile, rate, period, corr_m, jit, t, gx, gy);
+	return 0.5 + (a * (1.0 - f) + b * f) / sqrt(f * f + (1.0 - f) * (1.0 - f));
+#endif
+}
+#endif
 
 #ifdef FOAM_BUBBLES
 // The bubble texture rides the current like the other detail layers, but

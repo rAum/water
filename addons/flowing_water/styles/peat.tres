@@ -4,7 +4,7 @@
 
 [resource]
 script = ExtResource("1")
-shader_variant = 0
+shader_variant = 2
 absorption = Color(0.5, 0.95, 2.2, 1)
 scatter_color = Color(0.035, 0.02, 0.008, 1)
 clarity = 0.35

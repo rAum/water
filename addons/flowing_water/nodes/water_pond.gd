@@ -528,17 +528,17 @@ func _apply_style() -> void:
 	if _material == null:
 		return
 	var mgr := _manager()
-	var variant := style.shader_variant if style != null else WaterStyle.Variant.REALISTIC
+	var look := WaterStyle.or_default(style)
+	var variant := look.shader_variant
 	if mgr != null:
 		_material.shader = mgr.shader_for(variant, false)
 		_far_material.shader = mgr.shader_for(variant, true)
 	else:
-		_material.shader = load("res://addons/flowing_water/render/water_full.gdshader")
+		_material.shader = load(WaterRiver._shader_fallback(variant))
 		_far_material.shader = load("res://addons/flowing_water/render/water_far.gdshader")
 	for m in [_material, _far_material]:
-		if style != null:
-			style.apply_to_material(m)
-			style.apply_to_material(m, "style_b_")
+		look.apply_to_material(m)
+		look.apply_to_material(m, "style_b_")
 		m.set_shader_parameter("wind_ripple_strength", wind_ripples)
 		m.set_shader_parameter("debug_view", debug_view)
 		if mgr != null:
