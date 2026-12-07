@@ -826,10 +826,13 @@ void fragment() {
 #if defined(REFRACTION_FULL) || defined(REFRACTION_SIMPLE)
 	// The bed seen through a tilted surface shifts by about the water
 	// thickness times the slope (times 1 - 1/n); on screen that is metres
-	// over the width the view covers at this distance. (A fixed screen
+	// over the height the view covers at this distance. (A fixed screen
 	// offset smeared objects standing in the water into jagged streaks.)
-	float view_m = 2.0 * dist / max(PROJECTION_MATRIX[1][1], 0.1);
-	vec2 roff = clamp(sl, vec2(-1.0), vec2(1.0)) * 0.25 * s_refraction * min(thickness, 1.2) / max(view_m, 0.5);
+	// 0.025, not the physical 0.25: the fine ripples of the wave maps are
+	// sharper than real ones, more tears the pebbles on the bed into flakes.
+	// abs(): Forward+ flips y, PROJECTION_MATRIX[1][1] is negative there.
+	float view_m = 2.0 * dist / max(abs(PROJECTION_MATRIX[1][1]), 0.1);
+	vec2 roff = clamp(sl, vec2(-1.0), vec2(1.0)) * 0.025 * s_refraction * min(thickness, 1.2) / max(view_m, 0.5);
 	roff = clamp(roff, vec2(-0.03), vec2(0.03));
 	ruv = SCREEN_UV + roff;
 #ifdef REFRACTION_FULL
