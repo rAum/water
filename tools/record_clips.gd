@@ -24,6 +24,8 @@ func _ready() -> void:
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("clip="):
 			_clip = a.substr(5)
+	# (macOS stops drawing a covered window: the clip would freeze)
+	get_window().always_on_top = true
 	_demo = load("res://examples/demo/demo.tscn").instantiate()
 	add_child(_demo)
 	var ui := _demo.get_node_or_null("UI") as CanvasLayer
@@ -183,8 +185,12 @@ func _run() -> void:
 			await _wait(1.0)
 		"styles":
 			_place("Stream", 40.0, 1.6, 160.0, -0.2)
+			# (the order in which key 5 cycles; the demo itself starts elsewhere)
+			var styles: Array = load("res://examples/shared/example_ui.gd").STYLES
+			var first: WaterStyle = load("res://addons/flowing_water/styles/%s.tres" % styles[0])
+			for body in ["Stream", "Outlet", "Pond"]:
+				_demo.get_node(body).style = first
 			await _wait(1.0)
-			var styles := ["spring", "clear_mountain", "glacial", "lowland", "peat", "muddy", "stylized", "toon"]
 			_start("Style: " + styles[0])
 			for k in range(1, styles.size()):
 				await _wait(0.75)
@@ -198,8 +204,9 @@ func _run() -> void:
 			await _wait(1.2)
 			for k in 3:
 				await _tap(KEY_BRACKETRIGHT)
-				await _wait(1.3)
+				await _wait(0.3)
 				_caption.text = "Flow: x%.1f - the river is re-baked live" % pow(1.4, k + 1)
+				await _wait(1.0)
 		_:
 			print("unknown clip ", _clip)
 	_recording = false
