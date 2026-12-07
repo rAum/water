@@ -133,6 +133,15 @@ func _check_bake() -> void:
 		errors += 1
 	else:
 		print("bake: wake behind rock = %.2f" % wake_behind)
+	# and the water turns there: it runs back towards the rock in the middle,
+	# not with eddies = 0 (the discharge check above covers the mass balance)
+	var back := 0.0
+	for j in range(44, 52):
+		back = minf(back, data.vel_along[j * nx + 12])
+	print("bake: eddy behind rock runs back at %.2f m/s" % back)
+	if back > -0.1:
+		push_error("bake: no eddy behind the obstacle")
+		errors += 1
 	if data.flow_tex == null or data.flow_tex.get_width() != nx:
 		push_error("bake: flow texture wrong")
 		errors += 1

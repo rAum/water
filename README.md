@@ -39,7 +39,7 @@ GDExtension, nothing to compile.
     <td><img src="docs/images/clip_flow.gif" alt="Raising the river's discharge: the flow is re-baked live and runs faster and whiter" width="320"></td>
   </tr>
   <tr>
-    <td align="center">Eight style presets, from glacial to muddy to toon</td>
+    <td align="center">Style presets, from glacial to muddy to toon</td>
     <td align="center">More water: the flow is re-baked live</td>
   </tr>
 </table>
@@ -71,6 +71,7 @@ Godot 4.7 and press Play to run the demo, or open any scene in
 | `examples/05_styles.tscn` | All eight `WaterStyle` presets on the same stream |
 | `examples/06_gameplay.tscn` | Character with `WaterInteractor` and `WaterFloater` logs |
 | `examples/07_lowland_river.tscn` | A wide, slow, silty river with mud banks and reeds |
+| `examples/08_flow_textures.tscn` | Wave and foam maps riding the baked current: pool, narrows, rapids (key 6: compare with procedural) |
 | `examples/demo/demo.tscn` | Everything together, walkable (the main scene) |
 
 The examples are kept outside the addon so they don't end up in your game.
@@ -89,7 +90,9 @@ docs/                   images for this page
 Copyright 2026 Piotr Gródek and the Flowing Water contributors. Licensed
 under the [Apache License, Version 2.0](LICENSE); see also [NOTICE](NOTICE).
 
-The addon contains no third-party code or assets. The example scenes use
+The addon contains no third-party code or assets. Its
+wave and foam maps (render/water_flow_*.png) are computed by
+tools/flow_textures/make_maps.py. The example scenes use
 CC0 textures and rock scans from [Poly Haven](https://polyhaven.com)
 ([list](examples/shared/polyhaven/README.txt)).
 

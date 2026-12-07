@@ -4,7 +4,9 @@ Copyright 2026 Piotr Gródek and the Flowing Water contributors
 
 Licensed under the Apache License, Version 2.0.
 
-The addon (addons/flowing_water/) contains no third-party code or assets.
+The addon (addons/flowing_water/) contains no third-party code or assets. Its
+wave and foam maps (render/water_flow_*.png) are computed by
+tools/flow_textures/make_maps.py.
 
 The example scenes (examples/, not part of the addon) use textures and
 scanned rock models from Poly Haven (https://polyhaven.com), published

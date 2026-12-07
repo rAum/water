@@ -14,6 +14,9 @@
 //   FOAM_BUBBLES           realistic foam breaks up bubble by bubble (foam_tex)
 //   VERTEX_WAVES           standing waves + ripples displace vertices
 //   SSR                    screen-space reflections of banks, rocks, trees
+//   FLOW_TEXTURES 1..3     painted wave and foam maps riding the current in
+//                          place of the noise layers (1: no flow phases,
+//                          2: two phases, 3: plus close-range foam)
 //   RAIN_LAYERS 1..3       raindrop rings + splashes (rain_intensity > 0)
 //
 // Mesh contract (built by water_river.gd / water_pond.gd):
@@ -235,6 +238,19 @@ void vertex() {
 	v_norm0 = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
 	v_side = normalize(cross(v_tan, v_norm0));
 
+#ifdef FLOW_TEXTURES
+	v_ride = vec2(UV2.y, 0.0);
+	if (travel_speed > 0.001) {
+		// (by hand: 32-bit float textures do not filter on every GPU)
+		float row = max(UV2.y, 0.0) / travel_step;
+		int last = textureSize(travel_tex, 0).x - 1;
+		int r0 = clamp(int(row), 0, max(last - 1, 0));
+		vec2 t0 = texelFetch(travel_tex, ivec2(r0, 0), 0).rg;
+		vec2 t1 = texelFetch(travel_tex, ivec2(min(r0 + 1, last), 0), 0).rg;
+		// (not clamped for x: a junction ribbon runs on past the last row)
+		v_ride = vec2(mix(t0.x, t1.x, row - float(r0)), mix(t0.y, t1.y, clamp(row - float(r0), 0.0, 1.0)));
+	}
+#endif
 	vec4 fl = textureLod(flow_tex, UV, 0.0);
 	vec4 ax = textureLod(aux_tex, UV, 0.0);
 	float speed = length(fl.rg);
@@ -363,6 +379,59 @@ void fragment() {
 	// still water: foam drifts and lingers instead of churning - the lace
 	// re-forms slowly (one slow cycle for the whole body, so no shear)
 	float per = lake ? 4.0 : 1.0;
+#ifdef FLOW_TEXTURES
+	// --- painted maps: chop, swell and foam, each at its own share of the speed
+	float cam_d = length(v_world - (INV_VIEW_MATRIX * vec4(0.0, 0.0, 0.0, 1.0)).xyz);
+	bool ridden = travel_speed > 0.001;     // a river (a pond has no travel table)
+	// ride metres per metre downstream
+	float squeeze = ridden ? travel_speed / max(v_ride.y, 0.05) : 1.0;
+	vec2 ride = vec2(v_metric.x, v_ride.x);
+	vec2 vel = flow * vec2(1.0, squeeze);
+	if (!ridden) {
+		// Still water: the maps lie along the wind, which draws foam out into
+		// lines, and what moves them is the little current there is plus the
+		// drift of the surface under the wind.
+		mat2 to_wind = mat2(vec2(wind_dir.y, wind_dir.x), vec2(-wind_dir.x, wind_dir.y)) / max(length(wind_dir), 1e-3);
+		ride = to_wind * ride;
+		vel = to_wind * flow_m;
+	}
+	// a slow meander that travels with the water: streaks wander instead of
+	// keeping to straight lanes; the same read is the drifting cloud (d1.b)
+	vec4 cloud = textureLod(noise_tex, ride * vec2(0.09, 0.05) - vec2(0.0, fract(TIME * max(travel_speed, 0.06) * 0.05)), 1.0);
+	vec2 wander = vec2((cloud.b - 0.5) * 1.1, 0.0);
+	vec2 chop = ride_sample(flow_waves_tex, ride, vel, flowtex_chop_tile, flowtex_chop_speed, 0.9 * per, 0.05, jit, TIME).rg - 0.5;
+	vec2 swell = ride_sample(flow_waves_tex, ride + wander * 0.7, vel, flowtex_swell_tile, flowtex_swell_speed, 1.3 * per, 0.16, jit + 0.37, TIME).ba - 0.5;
+	// slopes are per ride metre: a stretched wave is a flatter one
+	vec2 unsqueeze = vec2(1.0, clamp(squeeze, 0.5, 1.6));
+	chop *= unsqueeze;
+	swell *= unsqueeze;
+	// the faster the water the more the long waves take over from the chop
+	float swift = clamp(speed / 3.0, 0.0, 1.0);
+	vec2 detail_slope = chop * mix(0.75, 0.6, swift) + swell * mix(0.35, 1.0, swift);
+	vec4 streaks = ride_sample(flow_streaks_tex, ride + wander, vel, flowtex_foam_tile, 1.0, 1.1 * per, 0.12, jit + 0.11, TIME);
+	float fine = streaks.g;
+#if FLOW_TEXTURES >= 3
+	// up close: the same map again, smaller and turned over
+	float near_w = 1.0 - smoothstep(5.0, 14.0, cam_d);
+	if (near_w > 0.01 && (mask > 0.1 || lake)) {
+		vec4 s2 = ride_sample(flow_streaks_tex, (ride + wander) * vec2(-1.0, 1.0) + vec2(0.7, 0.0), vel * vec2(-1.0, 1.0), flowtex_foam_tile * 0.37, 1.0, 0.7 * per, 0.05, jit + 0.63, TIME);
+		s2.b = 1.0 - s2.b;
+		streaks.r = mix(streaks.r, streaks.r * 0.74 + s2.r * 0.26, near_w);
+		streaks.gba = mix(streaks.gba, streaks.gba * 0.5 + s2.gba * 0.5, near_w);
+		fine = mix(fine, s2.g, near_w * 0.6);
+	}
+#endif
+	// the swell lifts foam onto its backs and opens it in the troughs; it
+	// runs slower than the foam, so streaks keep tearing and closing
+	float pattern = clamp(streaks.r + swell.y * 0.35 * swift, 0.0, 1.0);
+	if (!ridden) {
+		// back from the wind's axes to the pond's
+		vec2 wd = wind_dir / max(length(wind_dir), 1e-3);
+		detail_slope = mat2(vec2(wd.y, -wd.x), wd) * detail_slope;
+		streaks.ba = 0.5 + mat2(vec2(wd.y, -wd.x), wd) * (streaks.ba - 0.5);
+	}
+	vec4 d1 = vec4(detail_slope + 0.5, cloud.b, pattern);
+#else
 #if DETAIL_LAYERS >= 2
 	vec4 d1 = flow_phases(uvm, flow_m, 0.5 * tile, 1.2 * per, jit, TIME);
 	vec4 d2 = flow_phases(uvm, flow_m, 2.3 * tile, 0.45 * per, jit + 0.5, TIME);
@@ -387,6 +456,7 @@ void fragment() {
 	}
 #else
 	float fine = 0.5;
+#endif
 #endif
 	// --- bubbles: up close, foam is a raft of bubbles, not a smooth blob ------
 	// The bubble texture's survival is added to the lace before it is
@@ -422,12 +492,31 @@ void fragment() {
 	}
 #define FOAM_COVER(base, cv) (bub_w > 0.01 ? mix(smoothstep(1.0 - (cv) - s_foam_soft, 1.0 - (cv) + s_foam_soft, base), foam_bubbles_cover(fbub, base, BUB_COVER(cv), foam_soft, BUB_AMT), bub_w) : smoothstep(1.0 - (cv) - s_foam_soft, 1.0 - (cv) + s_foam_soft, base))
 #else
-#define FOAM_COVER(base, cv) smoothstep(1.0 - (cv) - s_foam_soft, 1.0 - (cv) + s_foam_soft, base)
+#ifdef FLOW_TEXTURES
+	// the map draws its own edges: keep them crisp up close; with distance
+	// its mipmaps average out and the threshold has to soften with them
+	foam_soft = s_foam_soft * mix(0.55, 1.8, smoothstep(6.0, 60.0, cam_d));
+#endif
+#define FOAM_COVER(base, cv) smoothstep(1.0 - (cv) - foam_soft, 1.0 - (cv) + foam_soft, base)
 #endif
 
 	// --- white water: the baked mask is a threshold on the moving lace -------
 	// coverage curve: thin lace at low mask, closed white only near 1
 	float cover = clamp(pow(max(mask - 0.16, 0.0) / 0.84, 2.1) * s_foam_amount, 0.0, 1.0);
+#ifdef FLOW_TEXTURES
+	// The speed itself decides how broken the water is. Faster than its own
+	// waves can run (Froude number above 1) a stream cannot smooth itself out
+	// and tears into white water; a deep pool at the same speed stays whole.
+	float froude = speed / sqrt(9.81 * max(baked_depth, 0.06));
+	float torn = smoothstep(0.75, 2.3, froude) * smoothstep(0.9, 3.4, speed) * flowtex_whitewater;
+	cover = max(cover, clamp(pow(max(mask - 0.1, 0.0) / 0.9, 1.35) * s_foam_amount, 0.0, 1.0));
+	cover = 1.0 - (1.0 - cover) * (1.0 - clamp(torn * 0.62, 0.0, 0.8));
+	// bubbles that outlive the rapid that made them drift on as thin lines
+	cover = max(cover, smoothstep(0.05, 0.6, aer) * 0.22 * flowtex_whitewater);
+	// rapids come in trains of breaking waves, not as an even sheet
+	cover *= mix(1.0, 0.45 + 1.1 * smoothstep(0.25, 0.75, cloud.b), 0.6);
+	cover = clamp(cover, 0.0, 1.0);
+#endif
 	// only the very whitest water (falls, plunge pools) closes completely;
 	// streaks and wakes always keep gaps where the water shows through
 	cover *= mix(0.74, 1.0, smoothstep(0.9, 1.0, mask));
@@ -473,8 +562,12 @@ void fragment() {
 		lake_cover = max(lake_cover, (drift * 0.7 + mask * 0.5) * s_inflow_foam);
 		// still water does not stretch the lace: the blended phases are flat,
 		// so restore contrast (and the fine bubble grain where there is one)
+#ifdef FLOW_TEXTURES
+		float lace = pattern;    // (the map has its full contrast everywhere)
+#else
 		float lace = clamp((pattern - 0.5) * 2.4 + 0.5, 0.0, 1.0);
 		lace = mix(lace, fine, 0.3);
+#endif
 		float lake_foam = FOAM_COVER(lace, lake_cover)
 			* step(0.001, lake_cover) * smoothstep(0.004, 0.03, baked_depth);
 		foam = max(foam, lake_foam);
@@ -527,12 +620,19 @@ void fragment() {
 		foam_thick = mix(foam_thick, th * 0.8 + cover * 0.2, bub_w);
 	}
 #endif
+#ifdef FLOW_TEXTURES
+	bub = streaks;
+	bub_w = 1.0 - smoothstep(12.0, 40.0, cam_d);
+#endif
 	// --- surface normal: add slopes, then build the normal in the river frame -
 	float rough_amp = clamp(mix(s_detail_rest, s_detail_speed, clamp(speed / 3.0, 0.0, 1.0))
 		+ mask * 0.5, 0.0, 1.6) * (1.0 - fall * 0.6) * mix(1.0, 0.35, tongue);
 	// slicks: glassy patches drifting with the current (boils of a slow river)
 	rough_amp *= mix(1.0, mix(0.12, 1.0, smoothstep(0.38, 0.62, d1.b)), s_slicks);
 	vec2 sl = v_wave_slope + detail_slope * rough_amp;
+#ifdef FLOW_TEXTURES
+	vec2 wind_sl = vec2(0.0);    // the long wind waves alone: they bend the mirror image
+#endif
 	// --- wind on still water: wave trains plus short ripples riding on them
 	if (lake && still > 0.01) {
 		float wind = min(wind_ripple_strength / 0.4, 2.5);
@@ -545,11 +645,35 @@ void fragment() {
 		vec3 ww = wind_waves(v_world.xz, TIME, wind_dir, 3);
 #endif
 		vec2 g = ww.yz * 0.6 * mix(0.8, 1.15, gust);
+#ifdef FLOW_TEXTURES
+		vec3 gl = vec3(g.x, 0.0, g.y) * s_ww_detail * wind * still;
+		wind_sl = vec2(dot(gl, v_side), dot(gl, v_tan));
+#endif
+#ifdef FLOW_TEXTURES
+		// Source's recipe, with the wind in place of the fixed scroll: the two
+		// wave maps run over each other, a little either side of the wind, each
+		// at the speed waves of its length really have (sqrt(g L / 2 pi)).
+		vec2 wn = wind_dir / max(length(wind_dir), 1e-3);
+		vec2 wa = vec2(wn.x * 0.955 - wn.y * 0.296, wn.x * 0.296 + wn.y * 0.955);
+		vec2 wb = vec2(wn.x * 0.921 + wn.y * 0.389, wn.y * 0.921 - wn.x * 0.389);
+		// (matrices: pond axes -> map axes, v along the wave's travel)
+		mat2 ma = mat2(vec2(wa.y, wa.x), vec2(-wa.x, wa.y));
+		mat2 mb = mat2(vec2(wb.y, wb.x), vec2(-wb.x, wb.y));
+		vec2 pw = texture(flow_waves_tex, (ma * v_world.xz) / flowtex_swell_tile
+			- vec2(0.0, fract(TIME * 0.85 / flowtex_swell_tile))).ba - 0.5;
+		g += transpose(ma) * pw * 0.42 * gust;
+#if FLOW_TEXTURES >= 2
+		pw = texture(flow_waves_tex, (mb * v_world.xz) / flowtex_chop_tile + vec2(0.31, 0.17)
+			- vec2(0.0, fract(TIME * 0.36 / flowtex_chop_tile))).rg - 0.5;
+		g += transpose(mb) * pw * 0.3 * gust;
+#endif
+#else
 		vec2 w1 = texture(noise_tex, v_world.xz * 0.85 - TIME * wind_dir * 0.3).rg - 0.5;
 		g += w1 * 0.36 * gust;
 #if DETAIL_LAYERS >= 2
 		vec2 w2 = texture(noise_tex, v_world.xz * 2.1 + vec2(0.31, 0.17) - TIME * wind_dir * 0.5).rg - 0.5;
 		g += w2 * 0.24 * gust;
+#endif
 #endif
 		g *= s_ww_detail * wind * still;
 		// world-axis slopes, handed over in the surface frame
@@ -971,7 +1095,9 @@ void fragment() {
 		float sheet_d = smoothstep(0.3, 0.92, fall_dens);
 		vec3 sheet_col = s_foam_color * mix(vec3(1.0), water_hue, tint_k * mix(0.75, 0.25, sheet_d)) * mix(0.52, 0.88, sheet_d);
 		sheet_col *= mix(1.0, 0.8, lower);
-#if defined(FOAM_BUBBLES) && !defined(STYLIZED)
+#ifdef FLOW_TEXTURES
+		foam_col *= mix(1.0, mix(0.62, 1.1, smoothstep(0.45, 0.95, bub.g)), bub_w);
+#elif defined(FOAM_BUBBLES) && !defined(STYLIZED)
 		foam_col *= mix(1.0, clamp((bub.g - 0.86) * 1.8 + 0.94, 0.45, 1.06), bub_w);
 #endif
 		foam_col = mix(foam_col, sheet_col, fall_amt);
@@ -1047,9 +1173,20 @@ void fragment() {
 #ifdef SSR
 		// mirror the surroundings in smooth water (not in foam or falls)
 		float mirror = (1.0 - foam_a) * (1.0 - fall_a) * (1.0 - smoothstep(0.25, 0.6, rough));
+#ifdef FLOW_TEXTURES
+		// torn water holds no image at all (and skips the march)
+		mirror *= 1.0 - smoothstep(0.15, 0.6, torn);
+#endif
 		if (mirror > 0.02 && !from_below) {
 			// a calmer normal for the mirror image keeps it readable
-			vec3 n_ssr = normalize((VIEW_MATRIX * vec4(normalize(v_norm0 - v_side * sl.x * 0.35 - v_tan * sl.y * 0.35), 0.0)).xyz);
+#ifdef FLOW_TEXTURES
+			// (the painted chop is sharp: neighbouring rays would land all over
+			// the bank and sparkle - only the long waves bend the image)
+			vec2 sl_m = (v_wave_slope + wind_sl + swell * rough_amp * 0.7 + rip.yz * 2.0) * 0.3;
+#else
+			vec2 sl_m = sl * 0.35;
+#endif
+			vec3 n_ssr = normalize((VIEW_MATRIX * vec4(normalize(v_norm0 - v_side * sl_m.x - v_tan * sl_m.y), 0.0)).xyz);
 			vec3 n_geo = normalize((VIEW_MATRIX * vec4(v_norm0, 0.0)).xyz);
 		vec4 hit = water_ssr(VERTEX, n_ssr, n_geo, PROJECTION_MATRIX, INV_PROJECTION_MATRIX);
 			float k = hit.a * mirror;

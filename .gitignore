@@ -32,6 +32,9 @@ mono_crash.*.json
 tools/shots/
 tools/clips/
 
+# Input pictures for tools/flow_textures/pack.py: not ours to publish
+tools/flow_textures/source/
+
 # Local editor tooling, not part of this project
 addons/ziva_agent/
 .claude/

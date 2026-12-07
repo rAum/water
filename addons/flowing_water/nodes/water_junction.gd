@@ -88,7 +88,8 @@ func _get_configuration_warnings() -> PackedStringArray:
 		if end.y < pond.water_level() - 0.05:
 			out.append("The river arrives %.2f m below the pond level. Use \"Snap to pond level\"." % (pond.water_level() - end.y))
 	if river.style != null and pond.style != null \
-			and river.style.shader_variant != pond.style.shader_variant:
+			and (river.style.shader_variant == WaterStyle.Variant.STYLIZED) \
+				!= (pond.style.shader_variant == WaterStyle.Variant.STYLIZED):
 		out.append("River and pond use different shader variants; the junction cannot blend them seamlessly.")
 	return out
 

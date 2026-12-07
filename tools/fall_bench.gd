@@ -8,11 +8,15 @@ extends Node
 ## off) - the difference is what the fall costs. Metal has no GPU
 ## timestamps, so run at a high resolution to make the frame GPU-bound.
 ## Run: godot --path . res://tools/fall_bench.tscn --resolution 2560x1600 [-- quality=3 secs=4]
+##        [scene=res://examples/08_flow_textures.tscn river=River style=rapids]
 
 var _scene: Node3D
 var _cam: Camera3D
 var _quality := 3
 var _secs := 4.0
+var _scene_path := "res://examples/03_waterfall.tscn"
+var _river := "Stream"
+var _style := ""
 var _off: PackedStringArray = []
 
 
@@ -22,12 +26,18 @@ func _ready() -> void:
 			_quality = int(a.substr(8))
 		elif a.begins_with("secs="):
 			_secs = float(a.substr(5))
+		elif a.begins_with("scene="):
+			_scene_path = a.substr(6)
+		elif a.begins_with("river="):
+			_river = a.substr(6)
+		elif a.begins_with("style="):
+			_style = a.substr(6)
 		elif a.begins_with("off="):
 			# switch parts off to see what they cost: impact,mist,fall,spray
 			_off = a.substr(4).split(",")
 	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
 	Engine.max_fps = 0
-	_scene = load("res://examples/03_waterfall.tscn").instantiate()
+	_scene = load(_scene_path).instantiate()
 	add_child(_scene)
 	_cam = Camera3D.new()
 	add_child(_cam)
@@ -57,7 +67,9 @@ func _run() -> void:
 	var mgr := get_tree().root.get_node_or_null("WaterManager")
 	if mgr != null:
 		mgr.quality = _quality
-	var rv := _scene.get_node("Stream") as WaterRiver
+	var rv := _scene.get_node(_river) as WaterRiver
+	if _style != "":
+		rv.style = load("res://addons/flowing_water/styles/%s.tres" % _style)
 	if rv._spray != null:
 		for part in _off:
 			var em = rv._spray.get("_" + part)
@@ -71,7 +83,7 @@ func _run() -> void:
 		"close": [41.5, -0.6, 1.4, 36.5],
 		"foot": [42.0, 1.0, 0.6, 38.0],
 	}
-	print("fall_bench: %s, quality %d, window %s, off %s" % [RenderingServer.get_video_adapter_name(), _quality, str(DisplayServer.window_get_size()), str(_off)])
+	print("fall_bench: %s, quality %d, style %s, window %s, off %s" % [RenderingServer.get_video_adapter_name(), _quality, _style, str(DisplayServer.window_get_size()), str(_off)])
 	for name: String in views:
 		var v: Array = views[name]
 		var f := rv.frame_at(v[0])

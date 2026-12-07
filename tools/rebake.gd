@@ -12,7 +12,8 @@ const DEFAULT := [
 	"res://examples/01_stream.tscn", "res://examples/02_pond.tscn",
 	"res://examples/03_waterfall.tscn", "res://examples/04_river_pond_river.tscn",
 	"res://examples/05_styles.tscn", "res://examples/06_gameplay.tscn",
-	"res://examples/07_lowland_river.tscn", "res://examples/demo/demo.tscn",
+	"res://examples/07_lowland_river.tscn", "res://examples/08_flow_textures.tscn",
+	"res://examples/demo/demo.tscn",
 ]
 
 

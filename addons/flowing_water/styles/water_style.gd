@@ -7,11 +7,17 @@ extends Resource
 ## Everything about the look of one water body. Swapping a style never needs a
 ## re-bake: it only drives shader uniforms and picks the shader variant.
 
-enum Variant { REALISTIC, STYLIZED }
+## REALISTIC: procedural detail. STYLIZED: bands and hard foam edges.
+## FLOW_TEXTURES (the default): wave and foam maps that ride the baked current; on ponds
+## the waves run with the wind.
+enum Variant { REALISTIC, STYLIZED, FLOW_TEXTURES }
+
+const WAVE_MAPS_PATH := "res://addons/flowing_water/render/water_flow_waves.png"
+const FOAM_MAP_PATH := "res://addons/flowing_water/render/water_flow_foam.png"
 
 ## Which compiled shader variant this style uses. Bodies that blend at a
 ## junction must use the same variant.
-@export var shader_variant: Variant = Variant.REALISTIC:
+@export var shader_variant: Variant = Variant.FLOW_TEXTURES:
 	set(v):
 		shader_variant = v
 		emit_changed()
@@ -153,6 +159,53 @@ enum Variant { REALISTIC, STYLIZED }
 		foam_tile_size = v
 		emit_changed()
 
+@export_group("Flow textures")
+## Only used by the FLOW_TEXTURES variant. Replacement wave maps: rg = slopes
+## of the chop, ba = slopes of the swell (dh/du, dh/dv; 0.5 = flat, v runs
+## downstream). Empty = built-in. tools/flow_textures/pack.py makes them from
+## ordinary normal maps, make_maps.py made the built-in ones.
+@export var wave_maps: Texture2D:
+	set(v):
+		wave_maps = v
+		emit_changed()
+## Replacement foam map: r = survival threshold, g = shade, ba = relief slopes.
+@export var foam_map: Texture2D:
+	set(v):
+		foam_map = v
+		emit_changed()
+## Metres covered by one tile of each map where the current runs at the
+## river's average speed (they stretch where it is faster).
+@export_range(0.5, 12.0) var chop_tile_size: float = 2.2:
+	set(v):
+		chop_tile_size = v
+		emit_changed()
+@export_range(0.5, 20.0) var swell_tile_size: float = 4.7:
+	set(v):
+		swell_tile_size = v
+		emit_changed()
+@export_range(0.5, 12.0) var foam_map_tile_size: float = 3.0:
+	set(v):
+		foam_map_tile_size = v
+		emit_changed()
+## Speed of each wave map as a fraction of the current. Keep them apart: two
+## layers sliding over each other is what makes the surface look alive. Foam
+## always rides at the full speed of the water.
+@export_range(0.0, 1.5) var chop_speed: float = 1.0:
+	set(v):
+		chop_speed = v
+		emit_changed()
+@export_range(0.0, 1.5) var swell_speed: float = 0.6:
+	set(v):
+		swell_speed = v
+		emit_changed()
+
+## White water raised by the speed of the current alone (fast, shallow water:
+## Froude number above 1), on top of the foam baked around rocks and drops.
+@export_range(0.0, 1.5) var speed_whitewater: float = 1.0:
+	set(v):
+		speed_whitewater = v
+		emit_changed()
+
 @export_group("Still water")
 ## Ponds and lakes (bodies with wind ripples): metres of wave height the wind
 ## raises at the body's default wind (WaterPond.wind_ripples = 0.4). Moves the
@@ -217,9 +270,30 @@ enum Variant { REALISTIC, STYLIZED }
 		emit_changed()
 
 
+static var _fallback: WaterStyle
+
+
+## `style`, or the default look for a body that has none.
+static func or_default(style: WaterStyle) -> WaterStyle:
+	if style != null:
+		return style
+	if _fallback == null:
+		_fallback = WaterStyle.new()
+	return _fallback
+
+
 ## Writes every style parameter into a ShaderMaterial, with an optional prefix
 ## ("style_b_" for the second style of a junction blend).
 func apply_to_material(mat: ShaderMaterial, prefix: String = "style_") -> void:
+	if shader_variant == Variant.FLOW_TEXTURES and prefix == "style_":
+		mat.set_shader_parameter("flow_waves_tex", wave_maps if wave_maps != null else load(WAVE_MAPS_PATH))
+		mat.set_shader_parameter("flow_streaks_tex", foam_map if foam_map != null else load(FOAM_MAP_PATH))
+		mat.set_shader_parameter("flowtex_chop_tile", chop_tile_size)
+		mat.set_shader_parameter("flowtex_swell_tile", swell_tile_size)
+		mat.set_shader_parameter("flowtex_foam_tile", foam_map_tile_size)
+		mat.set_shader_parameter("flowtex_chop_speed", chop_speed)
+		mat.set_shader_parameter("flowtex_swell_speed", swell_speed)
+		mat.set_shader_parameter("flowtex_whitewater", speed_whitewater)
 	mat.set_shader_parameter(prefix + "absorption", Vector3(absorption.r, absorption.g, absorption.b))
 	mat.set_shader_parameter(prefix + "scatter_color", Vector3(scatter_color.r, scatter_color.g, scatter_color.b))
 	mat.set_shader_parameter(prefix + "sediment_color", Vector3(sediment_color.r, sediment_color.g, sediment_color.b))

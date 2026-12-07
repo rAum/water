@@ -8,6 +8,8 @@ extends CanvasLayer
 ##   R    rain: off / shower / downpour (WaterManager.rain_intensity: falling
 ##        streaks, rain_ripples: drops ringing the water, storm_turbidity: mud)
 ##   T    raindrop ripples on the water alone, on / off (rain_ripples)
+##   6    water detail: painted maps riding the current (WaterStyle.Variant
+##        FLOW_TEXTURES) or procedural (REALISTIC), same style otherwise
 ##   L    drop a floating log at the LogSpawn marker (if the scene has one)
 ##   [ ]  less / more water: scales every river's discharge and re-bakes the
 ##        flow at runtime (WaterRiver.discharge; junction chains re-solve in order)
@@ -17,7 +19,7 @@ extends CanvasLayer
 @export_multiline var description := ""
 @export var allow_style_cycle := true
 
-const STYLES := ["spring", "clear_mountain", "glacial", "lowland", "peat", "muddy", "stylized", "toon"]
+const STYLES := ["spring", "clear_mountain", "glacial", "lowland", "peat", "muddy", "rapids", "stylized", "toon"]
 const LOG_SCENE := "res://examples/shared/log.tscn"
 var _style_idx := 0
 var _label: Label
@@ -48,7 +50,7 @@ func _refresh() -> void:
 	else:
 		keys = "1-4 debug views   Q quality   R rain   T ripples   [ ] flow"
 		if allow_style_cycle:
-			keys += "   5 style"
+			keys += "   5 style   6 flow textures on/off"
 		if _spawn() != null:
 			keys += "   L drop a log"
 		if get_parent().get_node_or_null("Player") != null:
@@ -76,6 +78,7 @@ func _full_help() -> String:
 	lines.append("T raindrop ripples on the water alone, without falling rain")
 	if allow_style_cycle:
 		lines.append("5 next style: " + ", ".join(STYLES))
+	lines.append("6 water detail: painted maps riding the current / procedural")
 	if _spawn() != null:
 		lines.append("L drop a floating log upstream")
 	lines.append("In the editor: select a river for discharge, widths, waterfall threshold;")
@@ -158,6 +161,25 @@ func _water_bodies(n: Node, out: Array) -> void:
 		_water_bodies(c, out)
 
 
+## Switches every realistic river and pond between painted maps that ride the current
+## and procedural detail. Works on copies: the saved styles stay as they are.
+func _toggle_flow_textures(bodies: Array) -> String:
+	var on := false
+	var found := false
+	for r in bodies:
+		if r.style == null or r.style.shader_variant == WaterStyle.Variant.STYLIZED:
+			continue
+		if not found:
+			on = r.style.shader_variant != WaterStyle.Variant.FLOW_TEXTURES
+			found = true
+		var st: WaterStyle = r.style.duplicate()
+		st.shader_variant = WaterStyle.Variant.FLOW_TEXTURES if on else WaterStyle.Variant.REALISTIC
+		r.style = st
+	if not found:
+		return "flow textures: not for stylized water"
+	return "water detail: " + ("painted maps riding the current" if on else "procedural")
+
+
 func _unhandled_input(event: InputEvent) -> void:
 	if not (event is InputEventKey) or not event.pressed or event.echo:
 		return
@@ -176,6 +198,8 @@ func _unhandled_input(event: InputEvent) -> void:
 				for b in bodies:
 					b.style = st
 				_status = "style: " + STYLES[_style_idx]
+		KEY_6:
+			_status = _toggle_flow_textures(bodies)
 		KEY_Q:
 			var mgr := get_tree().root.get_node_or_null("WaterManager")
 			if mgr != null:

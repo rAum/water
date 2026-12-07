@@ -12,6 +12,7 @@ const SCENES := [
 	"res://examples/05_styles.tscn",
 	"res://examples/06_gameplay.tscn",
 	"res://examples/07_lowland_river.tscn",
+	"res://examples/08_flow_textures.tscn",
 	"res://examples/demo/demo.tscn",
 ]
 

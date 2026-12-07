@@ -148,6 +148,23 @@ func _specs() -> Array:
 		"camera_at": ["River", 36.0, 13.5, 2.3, 62.0],
 	})
 
+	# 08 - painted maps riding the baked current: every speed in one river
+	out.append({
+		"name": "08_flow_textures", "dir": EX, "size": Vector2(80, 110), "seed": 101,
+		"title": "08 - Flow textures",
+		"description": "Two wave maps and a foam map ride the baked current, each at its own share of its speed\n('rapids' style): slow pool, narrows, boulder rapids, run-out. Press 6 to compare with procedural detail.",
+		"rivers": [{
+			"name": "River", "style": "rapids", "discharge": 7.0, "rocks": 12,
+			"gardens": [[38.0, 66.0, 20, 0.45, 1.05], [82.0, 92.0, 7, 0.35, 0.8]],
+			"points": _meander(2.0, 108.0, 5.0, 0.0, 5.0, 0.07, 0.8,
+				func(z: float) -> float: return 10.0 - 0.01 * z - 1.1 * smoothstep(32.0, 42.0, z) - 1.6 * smoothstep(44.0, 56.0, z) - 0.8 * smoothstep(59.0, 66.0, z) - 0.7 * smoothstep(78.0, 88.0, z),
+				func(z: float) -> float: return 4.3 - 1.9 * smoothstep(22.0, 34.0, z) * (1.0 - smoothstep(64.0, 76.0, z))),
+		}],
+		"player": ["River", 30.0, 6.5],
+		"logs": [["River", 6.0], ["River", 14.0]],
+		"log_spawn": ["River", 4.0],
+	})
+
 	# showcase demo: stream -> rapids -> waterfall -> pond -> outlet
 	var pond_d := {"name": "Pond", "center": Vector3(2.0, 3.9, 56.0), "radius": 9.5, "depth": 1.5,
 		"style": "clear_mountain", "rocks": 6}
@@ -1239,6 +1256,13 @@ func _place_rocks(root: Node3D, spec: Dictionary, rivers: Dictionary) -> void:
 			count += 1
 			_add_rock(holder, count, Vector3(p.x, _grid_sample(_grid_h, p.x, p.z), p.z), r)
 			placed += 1
+		# boulder gardens: [from, to, count, smallest, largest radius]
+		for g: Array in rs.get("gardens", []):
+			for k in int(g[2]):
+				var f := river.frame_at(lerpf(g[0], g[1], (float(k) + _rng.randf()) / float(g[2])))
+				var p: Vector3 = f["pos"] + f["side"] * (_rng.randf() * 2.0 - 1.0) * float(f["half_width"]) * 0.95
+				count += 1
+				_add_rock(holder, count, Vector3(p.x, _grid_sample(_grid_h, p.x, p.z), p.z), lerpf(g[3], g[4], pow(_rng.randf(), 1.5)))
 		# boulders on the banks
 		var s2 := 3.0
 		while s2 < length - 2.0:
