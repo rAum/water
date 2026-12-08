@@ -83,3 +83,7 @@ flowing_water_rain={
 "type": "float",
 "value": 0.0
 }
+flowing_water_wetness={
+"type": "float",
+"value": 0.0
+}

@@ -11,18 +11,28 @@ shader_type spatial;
 
 #include "res://addons/flowing_water/render/water_receiver.gdshaderinc"
 
+// Compatibility: OpenGL guarantees 16 textures per shader and the engine
+// needs up to six of them for sky, shadows, reflection probes and area
+// lights. The maps that add least (roughness, the soil's and the silt's
+// relief) are not read there, and the order below keeps them, not the ones in
+// use, on the engine's units: 7 and 8 (probes), 13 (shadows), 14 (sky),
+// counting from the include's two. tools/compat_check.tscn tests it.
+#if CURRENT_RENDERER == RENDERER_COMPATIBILITY
+#define FEWER_TEXTURES
+#endif
+
 uniform sampler2D meadow_albedo : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
-uniform sampler2D meadow_normal : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
-uniform sampler2D meadow_rough : hint_default_white, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D soil_albedo : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
-uniform sampler2D soil_normal : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D bar_albedo : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
-uniform sampler2D bar_normal : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
-uniform sampler2D bar_rough : hint_default_white, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D silt_albedo : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
-uniform sampler2D silt_normal : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D rock_albedo : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D meadow_rough : hint_default_white, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D bar_rough : hint_default_white, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D meadow_normal : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D bar_normal : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D rock_normal : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D soil_normal : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D silt_normal : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D rock_rough : hint_default_white, filter_linear_mipmap_anisotropic, repeat_enable;
 
 varying vec3 v_wp;
@@ -76,8 +86,13 @@ void fragment() {
 
 	// --- normals and roughness ---------------------------------------------------
 	vec3 nm = texture(meadow_normal, uv_meadow).rgb;
+#ifdef FEWER_TEXTURES
+	// forest soil keeps the meadow's relief, silt is nearly flat
+	nm = mix(nm, mix(texture(bar_normal, uv_bar).rgb, vec3(0.5, 0.5, 1.0), v_mask.g), bar_w);
+#else
 	nm = mix(nm, texture(soil_normal, uv_soil).rgb, forest_w);
 	nm = mix(nm, mix(texture(bar_normal, uv_bar).rgb, texture(silt_normal, v_wp.xz / 2.2).rgb, v_mask.g), bar_w);
+#endif
 	vec2 nxy = (nm.xy * 2.0 - 1.0) * 1.2;
 	vec3 n = normalize(v_wn + vec3(nxy.x, 0.0, -nxy.y) * (1.0 - steep));
 	vec2 rxy = texture(rock_normal, uv_rock).rg * 2.0 - 1.0;
@@ -86,10 +101,17 @@ void fragment() {
 	vec3 face_b = cross(v_wn, face_t);
 	n = normalize(n + (face_t * rxy.x + face_b * rxy.y) * steep * 1.1);
 
+#ifdef FEWER_TEXTURES
+	// the mean of each roughness map
+	float rough = mix(0.94, 0.95, forest_w);
+	rough = mix(rough, mix(0.81, 0.9, v_mask.g), bar_w);
+	rough = mix(rough, 0.81, steep);
+#else
 	float rough = texture(meadow_rough, uv_meadow).g;
 	rough = mix(rough, 0.95, forest_w);
 	rough = mix(rough, mix(texture(bar_rough, uv_bar).g, 0.9, v_mask.g), bar_w);
 	rough = mix(rough, texture(rock_rough, uv_rock).g, steep);
+#endif
 
 	// --- water: algae tint below the surface, wet band at the waterline ----------
 	float w_depth;

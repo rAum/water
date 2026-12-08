@@ -162,8 +162,7 @@ const FOAM_MAP_PATH := "res://addons/flowing_water/render/water_flow_foam.png"
 @export_group("Flow textures")
 ## Only used by the FLOW_TEXTURES variant. Replacement wave maps: rg = slopes
 ## of the chop, ba = slopes of the swell (dh/du, dh/dv; 0.5 = flat, v runs
-## downstream). Empty = built-in. tools/flow_textures/pack.py makes them from
-## ordinary normal maps, make_maps.py made the built-in ones.
+## downstream). Empty = built-in.
 @export var wave_maps: Texture2D:
 	set(v):
 		wave_maps = v

@@ -7,7 +7,7 @@ extends Node
 ## river and saves what the player would see, a few frames apart, so pops
 ## and jumps between frames show up side by side.
 ## Run: godot --path . res://tools/play_shots.tscn --resolution 1280x800 -- \
-##        shot=name:River:s:side:yaw_deg:pitch[:walk_s] [frames=3] [gap=0.25]
+##        shot=name:River:s:side:yaw_deg:pitch[:walk_s] [frames=3] [gap=0.25] [rain=0..1] [quality=N]
 ## yaw_deg is relative to downstream (0 = looking downstream, 180 = upstream);
 ## shot=name:x,y,z:-:-:yaw_deg:pitch places the player at a world position.
 ## walk_s > 0 holds W for that many seconds before capturing.
@@ -20,6 +20,7 @@ func _ready() -> void:
 	var shots: Array = []
 	var frames := 3
 	var gap := 0.25
+	var mgr := get_tree().root.get_node("WaterManager")
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("scene="):
 			scene_path = a.substr(6)
@@ -29,6 +30,11 @@ func _ready() -> void:
 			frames = int(a.substr(7))
 		elif a.begins_with("gap="):
 			gap = float(a.substr(4))
+		elif a.begins_with("rain="):
+			mgr.rain_intensity = float(a.substr(5))
+			mgr.rain_ripples = mgr.rain_intensity
+		elif a.begins_with("quality="):
+			mgr.quality = int(a.substr(8))
 	_demo = load(scene_path).instantiate()
 	add_child(_demo)
 	_run.call_deferred(shots, frames, gap)
@@ -45,6 +51,11 @@ func _key(code: Key, down: bool) -> void:
 func _run(shots: Array, frames: int, gap: float) -> void:
 	for i in 60:
 		await get_tree().process_frame
+	var ui := _demo.get_node_or_null("UI")
+	if ui != null:
+		for c in ui.get_children(true):
+			if c is WaterRainWeather:
+				c.snap()
 	var p := _demo.get_node("Player") as CharacterBody3D
 	var pivot := p.get_node("CameraPivot") as Node3D
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path("res://tools/shots"))

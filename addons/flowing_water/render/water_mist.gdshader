@@ -11,6 +11,8 @@
 shader_type spatial;
 render_mode unshaded, blend_mix, cull_disabled, depth_draw_never, shadows_disabled, fog_disabled;
 
+#include "water_compat.gdshaderinc"
+
 uniform sampler2D puff_tex : source_color, filter_linear_mipmap;
 uniform sampler2D depth_tex : hint_depth_texture, filter_nearest, repeat_disable;
 uniform vec3 sun_dir = vec3(0.3, 0.8, 0.2);      // towards the sun (world)
@@ -46,9 +48,9 @@ void fragment() {
 		discard;
 	}
 	float d_raw = texture(depth_tex, SCREEN_UV).x;
-	vec4 vp = INV_PROJECTION_MATRIX * vec4(SCREEN_UV * 2.0 - 1.0, d_raw, 1.0);
+	vec4 vp = INV_PROJECTION_MATRIX * vec4(SCREEN_UV * 2.0 - 1.0, DEPTH_TO_NDC(d_raw), 1.0);
 	float gap = -vp.z / vp.w + VERTEX.z;
 	a *= clamp(gap / soft_distance, 0.0, 1.0);
-	ALBEDO = COLOR.rgb * v_light;
+	ALBEDO = LINEAR_TO_OUT(COLOR.rgb * v_light);
 	ALPHA = clamp(a, 0.0, 1.0);
 }

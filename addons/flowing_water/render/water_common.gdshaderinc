@@ -6,6 +6,14 @@
 //   flow_tex: r = speed across (m/s), g = speed along, b = foam, a = depth (m)
 //   aux_tex:  r = surface offset (m), g = aeration, b = wake, a = slope
 
+// --- textures ---------------------------------------------------------------
+// The order matters on the Compatibility renderer: textures take units 0, 1,
+// 2... as declared. With 16 units the engine uses 7 and 8 for reflection
+// probes, 9 and 10 for the depth and screen textures, and 13 and 14 for
+// shadows and sky; a surface where two of them meet is not drawn.
+// Keep every texture in use within the first seven; flowing_water_ripple,
+// never read there, is the eighth. The flow-texture shaders need one more:
+// travel_tex, moved past the engine's to unit 11 (see there).
 // --- baked data -------------------------------------------------------------
 uniform sampler2D flow_tex : filter_linear, repeat_disable;
 uniform sampler2D aux_tex : filter_linear, repeat_disable;
@@ -17,19 +25,22 @@ uniform sampler2D noise_tex : filter_linear_mipmap_anisotropic, repeat_enable;
 // a = fibres. Long along the fall, narrow across it.
 uniform sampler2D fall_tex : filter_linear_mipmap_anisotropic, repeat_enable, hint_default_white;
 
+// Bodies standing in a fall (WaterFallHits): a ring buffer across the
+// ribbon (u) by time of flight; a cell written where a body meets the sheet
+// rides down with the water and cuts a gap below the body.
+uniform sampler2D fall_hit_tex : filter_linear, repeat_enable, hint_default_black;
+
+#ifndef FLOW_TEXTURES
 // Close-range foam (realistic styles, FOAM_BUBBLES): a tileable raft of
 // bubbles. r = survival threshold (mean 0.5), g = shade, ba = dome slopes.
 uniform sampler2D foam_tex : filter_linear_mipmap_anisotropic, repeat_enable;
-
-#ifdef FLOW_TEXTURES
+#else
 // Painted maps that ride the current (WaterStyle.Variant.FLOW_TEXTURES).
 // waves: rg = slopes of the chop, ba = slopes of the swell
 // streaks: r = survival threshold (flat histogram), g = shade, ba = relief
 uniform sampler2D flow_waves_tex : filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D flow_streaks_tex : filter_linear_mipmap_anisotropic, repeat_enable;
-// One texel per travel_step metres of the river: r = ride coordinate (m),
-// g = bulk speed of the current (m/s). See WaterRiver._travel_table().
-uniform sampler2D travel_tex : filter_nearest, repeat_disable;
+// (travel_tex is declared after flowing_water_ripple, for its texture unit)
 uniform float travel_step = 1.0;
 uniform float travel_speed = 0.0;    // m/s at which the maps keep their painted size; 0 = no river (pond)
 // metres per tile and speed relative to the current, per map
@@ -75,7 +86,9 @@ uniform float style_wind_wave_height = 0.015;
 uniform float style_wind_wave_detail = 1.0;
 uniform float style_shore_foam = 0.5;
 uniform float style_inflow_foam = 0.6;
+#ifndef FLOW_TEXTURES
 uniform sampler2D style_depth_gradient : filter_linear, repeat_disable, hint_default_black;
+#endif
 
 // Second style + blend, used only in junction blend zones. The blend factor
 // runs 0 -> 1 over [blend_start_m, blend_start_m + blend_len_m] of the
@@ -128,6 +141,18 @@ uniform float fade_in_len_m = 0.0;
 
 // --- world ripple simulation (player interaction), published by WaterManager --
 global uniform sampler2D flowing_water_ripple;
+#ifdef FLOW_TEXTURES
+#if CURRENT_RENDERER == RENDERER_COMPATIBILITY
+// Never read: they take units 8 to 10, so that travel_tex gets 11. Arrays,
+// because a 2D texture would be bound over the engine's depth and screen.
+uniform sampler2DArray compat_unit_8;
+uniform sampler2DArray compat_unit_9;
+uniform sampler2DArray compat_unit_10;
+#endif
+// One texel per travel_step metres of the river: r = ride coordinate (m),
+// g = bulk speed of the current (m/s). See WaterRiver._travel_table().
+uniform sampler2D travel_tex : filter_nearest, repeat_disable;
+#endif
 // xy = world origin of the ripple grid (min x, min z), z = world size,
 // w = texels per side (0 = off)
 global uniform vec4 flowing_water_ripple_rect;
@@ -135,10 +160,7 @@ global uniform vec4 flowing_water_ripple_rect;
 global uniform float flowing_water_turbidity;
 global uniform vec3 flowing_water_storm_color;
 
-// Bodies standing in a fall (WaterFallHits): a ring buffer across the
-// ribbon (u) by time of flight; a cell written where a body meets the sheet
-// rides down with the water and cuts a gap below the body.
-uniform sampler2D fall_hit_tex : filter_linear, repeat_enable, hint_default_black;
+// (bodies standing in a fall: fall_hit_tex, declared with the textures above)
 uniform float fall_hit_on = 0.0;
 uniform float fall_hit_head = 0.0;
 uniform float fall_hit_rows = 64.0;
@@ -361,6 +383,10 @@ vec3 speed_ramp(float t) {
 // flowing_water_ripple_rect: xy = world origin, z = world size, w = texels
 // per side (0 = simulation off).
 vec3 ripple_sample(vec2 world_xz) {
+#if CURRENT_RENDERER == RENDERER_COMPATIBILITY
+	// no compute shaders, so never any ripples there: save the sampler
+	return vec3(0.0);
+#else
 	if (flowing_water_ripple_rect.w < 0.5) {
 		return vec3(0.0);
 	}
@@ -377,4 +403,5 @@ vec3 ripple_sample(vec2 world_xz) {
 	float border = min(min(uv.x, 1.0 - uv.x), min(uv.y, 1.0 - uv.y));
 	float fade = smoothstep(0.01, 0.1, border);
 	return vec3(h, (hx - h) / texel_m, (hz - h) / texel_m) * fade;
+#endif
 }

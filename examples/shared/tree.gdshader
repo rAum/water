@@ -15,7 +15,14 @@ void vertex() {
 	v_tint = INSTANCE_CUSTOM.r;
 	vec3 wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	float w = sin(TIME * 0.9 + wp.x * 0.21 + wp.z * 0.17) + 0.4 * sin(TIME * 2.3 + wp.y * 0.8 + wp.x);
-	vec3 push = vec3(0.8, 0.15, 0.6) * w * 0.045 * COLOR.a;
+#if CURRENT_RENDERER == RENDERER_COMPATIBILITY
+	// a MultiMesh with custom data but no colours gets a garbage COLOR there
+	// (Godot 4.7): much the same weight from the branch and its height
+	float sway = clamp(UV.y * 0.4 + (VERTEX.y - 1.5) * 0.065, 0.0, 1.0);
+#else
+	float sway = COLOR.a;
+#endif
+	vec3 push = vec3(0.8, 0.15, 0.6) * w * 0.045 * sway;
 	VERTEX += transpose(mat3(MODEL_MATRIX)) * push;
 }
 

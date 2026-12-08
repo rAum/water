@@ -5,7 +5,7 @@ extends CanvasLayer
 ## On-screen help and hotkeys shared by the example scenes.
 ##   1-4  debug views (final / flow speed / foam mask / depth)
 ##   5    cycle the style presets        Q  cycle quality presets
-##   R    rain: off / shower / downpour (WaterManager.rain_intensity: falling
+##   R    rain: off / drizzle / shower / downpour (WaterManager.rain_intensity: falling
 ##        streaks, rain_ripples: drops ringing the water, storm_turbidity: mud)
 ##   T    raindrop ripples on the water alone, on / off (rain_ripples)
 ##   6    water detail: painted maps riding the current (WaterStyle.Variant
@@ -22,6 +22,7 @@ extends CanvasLayer
 const STYLES := ["spring", "clear_mountain", "glacial", "lowland", "peat", "muddy", "rapids", "stylized", "toon"]
 const LOG_SCENE := "res://examples/shared/log.tscn"
 var _style_idx := 0
+var _rain_step := 0
 var _label: Label
 var _status := ""
 var _help := false
@@ -40,6 +41,8 @@ func _ready() -> void:
 	_label.add_theme_constant_override("shadow_offset_x", 1)
 	_label.add_theme_constant_override("shadow_offset_y", 1)
 	add_child(_label, false, Node.INTERNAL_MODE_BACK)
+	# clouds, haze and wet ground that follow the rain (key R)
+	add_child(WaterRainWeather.new(), false, Node.INTERNAL_MODE_BACK)
 	_refresh()
 
 
@@ -74,7 +77,7 @@ func _full_help() -> String:
 	lines.append("1 final look   2 flow speed (blue slow -> white fast)   3 foam mask   4 depth")
 	lines.append("[ less water   ] more water: scales river discharge and re-bakes (now x%.2f)" % _flow_scale)
 	lines.append("Q quality preset: Deck / Low / Medium / High (now %s)" % q)
-	lines.append("R rain: off / shower / downpour - drops ring the water, rivers run muddy")
+	lines.append("R rain: off / drizzle / shower / downpour - drops ring the water, rivers run muddy")
 	lines.append("T raindrop ripples on the water alone, without falling rain")
 	if allow_style_cycle:
 		lines.append("5 next style: " + ", ".join(STYLES))
@@ -208,13 +211,14 @@ func _unhandled_input(event: InputEvent) -> void:
 		KEY_R:
 			var mgr2 := get_tree().root.get_node_or_null("WaterManager")
 			if mgr2 != null:
-				# off -> shower -> downpour -> off; the runoff muddies the water
-				var next := 0.5 if mgr2.rain_intensity < 0.01 else (1.0 if mgr2.rain_intensity < 0.99 else 0.0)
-				mgr2.rain_intensity = next
-				mgr2.rain_ripples = next
-				mgr2.storm_turbidity = next * 0.6
-				_status = "rain: %s (rain_intensity %.1f, storm_turbidity %.1f)" % [
-					["off", "shower", "downpour"][int(next * 2.0)], next, mgr2.storm_turbidity]
+				# off -> drizzle -> shower -> downpour -> off; runoff muddies the water
+				_rain_step = (_rain_step + 1) % 4
+				var rain: float = [0.0, 0.2, 0.55, 1.0][_rain_step]
+				mgr2.rain_intensity = rain
+				mgr2.rain_ripples = rain
+				mgr2.storm_turbidity = rain * rain * 0.5
+				_status = "rain: %s (rain_intensity %.2f, storm_turbidity %.2f)" % [
+					["off", "drizzle", "shower", "downpour"][_rain_step], rain, mgr2.storm_turbidity]
 		KEY_T:
 			var mgr3 := get_tree().root.get_node_or_null("WaterManager")
 			if mgr3 != null:

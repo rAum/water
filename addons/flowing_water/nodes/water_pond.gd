@@ -228,7 +228,7 @@ func rebuild_mesh() -> void:
 		arrays[Mesh.ARRAY_COLOR] = t_col
 		arrays[Mesh.ARRAY_INDEX] = idx
 		var mesh := ArrayMesh.new()
-		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+		WaterRiver.add_still_surface(mesh, arrays)
 		var mi := MeshInstance3D.new()
 		mi.mesh = mesh
 		mi.material_override = _material

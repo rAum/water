@@ -11,5 +11,5 @@ render_mode depth_draw_always, cull_disabled, specular_schlick_ggx;
 #define VERTEX_WAVES
 #define SSR
 #define CAUSTICS_FULL
-#define RAIN_LAYERS 3
+#define RAIN_LAYERS 4
 #include "water_surface_body.gdshaderinc"

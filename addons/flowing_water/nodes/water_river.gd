@@ -108,6 +108,11 @@ var _foot_dirs := PackedVector3Array()
 
 signal baked
 
+## Optional, set by a game's loading screen: called with 0..1 after each chunk of a mesh
+## build, so it can draw a frame. A long river's build runs for seconds on the main
+## thread. Unset (the editor, the plugin alone) it costs one check per chunk.
+static var build_progress: Callable
+
 
 func _ready() -> void:
 	curve_changed.connect(_on_curve_changed)
@@ -169,6 +174,7 @@ func _plunge_ripples(delta: float) -> void:
 
 func _on_curve_changed() -> void:
 	_falls_valid = false
+	_point_offsets_curve = null
 	_ensure_widths()
 	_mark_dirty()
 
@@ -212,19 +218,42 @@ func width_at_offset(offset: float) -> float:
 		return 2.0
 	if n == 1:
 		return widths[0]
-	# interpolate by the arc offsets of the control points
+	# interpolate by the arc offsets of the control points (cached: see _point_offsets)
+	var offs := _point_offsets()
 	var prev_off := 0.0
 	var prev_w := widths[0]
 	for p in range(1, n):
-		var off := curve.get_closest_offset(curve.get_point_position(p))
-		if p == n - 1:
-			off = curve.get_baked_length()
+		var off := offs[p]
 		if offset <= off or p == n - 1:
 			var t := 0.0 if off <= prev_off else clampf((offset - prev_off) / (off - prev_off), 0.0, 1.0)
 			return lerpf(prev_w, widths[mini(p, widths.size() - 1)], t)
 		prev_off = off
 		prev_w = widths[mini(p, widths.size() - 1)]
 	return widths[widths.size() - 1]
+
+
+# Arc offset of each control point (the last one is the baked length). Finding one
+# searches the whole baked curve, and width_at_offset runs for every row of a mesh or
+# bake, walking the points from the start: uncached, a long river's build went
+# quadratic in its length (a 400 m river: ~1.2 s, its last rows ~10x slower
+# than its first). Recomputed when the curve changes.
+var _point_offsets_cache := PackedFloat64Array()
+var _point_offsets_curve: Curve3D = null
+var _point_offsets_length := -1.0
+
+
+func _point_offsets() -> PackedFloat64Array:
+	var n := curve.point_count
+	var length := curve.get_baked_length()
+	# the signal clears it; the checks catch a curve swapped or edited before _ready
+	if _point_offsets_curve != curve or _point_offsets_cache.size() != n or _point_offsets_length != length:
+		_point_offsets_cache.resize(n)
+		for p in n:
+			_point_offsets_cache[p] = curve.get_closest_offset(curve.get_point_position(p))
+		_point_offsets_cache[n - 1] = length
+		_point_offsets_curve = curve
+		_point_offsets_length = length
+	return _point_offsets_cache
 
 
 # ------------------------------------------------------------- frame sampling --
@@ -274,11 +303,14 @@ var _falls_valid := false
 # per fall: centre line of the sheet, top to bottom, as
 # [pos (local), dir, side, half width incl. margin] every FALL_LINE_STEP
 var _fall_lines: Array = []
+# per fall: [WaterData it was read from, lead, throw] for queries
+var _fall_cols: Array = []
 
 
 func _update_falls() -> void:
 	_falls.clear()
 	_fall_lines.clear()
+	_fall_cols.clear()
 	_falls_valid = true
 	if curve == null or curve.get_baked_length() < 1.0:
 		return
@@ -414,6 +446,8 @@ func rebuild_mesh() -> void:
 			chunk_end += 1
 		_build_chunk(row_s, chunk_start, chunk_end)
 		chunk_start = chunk_end
+		if build_progress.is_valid():
+			build_progress.call(float(chunk_end) / float(row_s.size() - 1))
 	_rebuild_bank_decals()
 	_dirty = false
 	_apply_style()
@@ -467,6 +501,20 @@ func _rebuild_bank_decals() -> void:
 			d.rotation.y = atan2(dir3.x, dir3.z)
 			_bank_decals.append(d)
 		s += 4.0
+
+
+## Adds a surface with no waterfall in it (ponds, junctions) to a mesh. Such a
+## surface carries no CUSTOM0 (the flight data of falls), which the shader
+## reads as zeros; but OpenGL reads a missing attribute as (0, 0, 0, 1), a fall
+## landing everywhere, so the Compatibility renderer gets real zeros.
+static func add_still_surface(mesh: ArrayMesh, arrays: Array) -> void:
+	var format := 0
+	if RenderingServer.get_current_rendering_method() == "gl_compatibility":
+		var flight := PackedFloat32Array()
+		flight.resize((arrays[Mesh.ARRAY_VERTEX] as PackedVector3Array).size() * 4)
+		arrays[Mesh.ARRAY_CUSTOM0] = flight
+		format = Mesh.ARRAY_CUSTOM_RGBA_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays, [], {}, format)
 
 
 func _build_chunk(row_s: PackedFloat32Array, first: int, last: int) -> void:
@@ -1557,13 +1605,186 @@ func _update_lod() -> void:
 
 # -------------------------------------------------------------------- queries --
 
+## Water this close under a falling sheet still counts as in it (it wobbles).
+const SHEET_SLACK := 0.15
+## A sheet with less room than this under it runs over rock: no air there.
+const FALL_VOID := 0.6
+## A point this far below the bed above a fall may be in a cave behind it.
+const BED_SLACK := 0.5
+
+
+## Which water a point belongs to: Vector2(arc offset of its row, surface
+## height in local space, NAN = the row's own height).
+##
+## Along the river that is the nearest point of the curve. Around a waterfall
+## it is not: from the air in front of one or behind it, the nearest point is
+## somewhere on the falling water, which is higher up but not overhead. There
+## the point is placed in plan: past the foot it is over the pool, on the arc
+## it is in or above its column's sheet, and below the sheet the next water
+## down is the pool again.
+func _water_row(world_pos: Vector3) -> Vector2:
+	var local := to_local(world_pos)
+	var s := curve.get_closest_offset(local)
+	if not _falls_valid:
+		_update_falls()
+	for fi in _falls.size():
+		var f: Array = _falls[fi]
+		var s_lip: float = f[0]
+		var s_foot: float = f[1]
+		var y_foot: float = f[3]
+		if s > s_foot or s < s_lip - maxf(float(f[2]) - y_foot, 3.0):
+			continue
+		if _past_row(local, s_foot) >= 0.0:
+			# in front of the fall: whatever water lies below
+			s = maxf(curve.get_closest_offset(Vector3(local.x, minf(local.y, y_foot), local.z)), s_foot)
+			continue
+		# metres past the lip (negative above it)
+		var along := s - s_lip
+		if s > s_lip - 0.3:
+			along = _past_row(local, s_lip)
+			if along <= 0.0:
+				s = maxf(s_lip + along, 0.0)
+			else:
+				# the row of the arc that runs through the point
+				var a := s_lip
+				var b := s_foot
+				for n in 10:
+					s = (a + b) * 0.5
+					if _past_row(local, s) > 0.0:
+						a = s
+					else:
+						b = s
+				var c := curve.sample_baked(s, true)
+				along = (f[4] as Vector2).distance_to(Vector2(c.x, c.z))
+		return _fall_row(world_pos, local, fi, s, along)
+	return Vector2(s, NAN)
+
+
+# Metres a point lies downstream of the row at s, seen from above (the row's
+# direction as in frame_at()).
+func _past_row(local: Vector3, s: float) -> float:
+	var c := curve.sample_baked(s, true)
+	var d := curve.sample_baked(minf(s + 0.5, curve.get_baked_length()), true) \
+		- curve.sample_baked(maxf(s - 0.5, 0.0), true)
+	return Vector2(local.x - c.x, local.z - c.z).dot(Vector2(d.x, d.z).normalized())
+
+
+# _water_row() for a point on the arc of fall `fi` or in the reach above its
+# lip, `along` metres past the lip on row `s`.
+func _fall_row(world_pos: Vector3, local: Vector3, fi: int, s: float, along: float) -> Vector2:
+	var f: Array = _falls[fi]
+	var y_lip: float = f[2]
+	var y_foot: float = f[3]
+	var drop := y_lip - y_foot
+	var row := Vector2(s, NAN)
+	var pool := Vector2(f[1], NAN)
+	var seg := _segment_of(s)
+	var data := baked_segments[seg] if seg < baked_segments.size() else null
+	if data == null or not data.is_valid():
+		return row
+	var fj := clampf((s - _segment_range(seg).x) / ROW_STEP, 0.0, float(data.rows) - 1.001)
+	var j := int(fj)
+	var c := data.row_center[j]
+	var d := data.row_dir[j]
+	var hw := data.row_half_width[j]
+	var u := ((world_pos.x - c.x) * d.z - (world_pos.z - c.z) * d.x + hw) / (2.0 * hw)
+	if u < 0.0 or u > 1.0:
+		return row      # beside the water
+	var fc := u * float(data.cells_across) - 0.5
+	# where this column leaves the rock and how far it is thrown, as drawn
+	var x := along
+	var run: float = f[5]
+	var cols := _fall_columns(fi)
+	if not cols.is_empty():
+		var lead: PackedFloat32Array = cols[1]
+		var throw: PackedFloat32Array = cols[2]
+		var i := u * float(lead.size() - 1)
+		var i0 := mini(int(i), lead.size() - 2)
+		x += lerpf(lead[i0], lead[i0 + 1], i - float(i0))
+		run *= lerpf(throw[i0], throw[i0 + 1], i - float(i0))
+	if x <= 0.0:
+		# still on the rock above the fall
+		var depth := data.sample_array(data.depth, fc, fj)
+		var bed := lerpf(data.row_height[j], data.row_height[j + 1], fj - float(j)) - depth
+		return pool if world_pos.y < bed - BED_SLACK and _in_cave(world_pos, bed) else row
+	if x >= run:
+		return Vector2(s, y_foot)      # this column has landed already
+	var t := x / run
+	var y := y_lip - drop * t * t
+	var slope := 2.0 * drop * t / run
+	var thick := data.sample_array(data.depth if cols.is_empty() else data.fall_sheet, fc, fj)
+	var under := y - thick * sqrt(1.0 + slope * slope)
+	if local.y < under - SHEET_SLACK and (_is_hollow(local, under) \
+			or _in_cave(world_pos, _row_height_world(world_pos, under))):
+		return pool
+	return Vector2(s, y)
+
+
+# [data, lead, throw] of a fall, smoothed across the ribbon as _build_chunk()
+# does for the mesh; [] when the bake has no columns.
+func _fall_columns(fi: int) -> Array:
+	var f: Array = _falls[fi]
+	var mid := (float(f[0]) + float(f[1])) * 0.5
+	var seg := _segment_of(mid)
+	var data := baked_segments[seg] if seg < baked_segments.size() else null
+	if data == null or data.fall_sheet.is_empty() or data.fall_lead.size() != data.cells_across * data.rows:
+		return []
+	_fall_cols.resize(_falls.size())
+	if _fall_cols[fi] == null or _fall_cols[fi][0] != data:
+		var row := float(clampi(roundi((mid - _segment_range(seg).x) / ROW_STEP), 0, data.rows - 1))
+		var n := data.cells_across + 1
+		var lead := PackedFloat32Array()
+		var throw := PackedFloat32Array()
+		lead.resize(n)
+		throw.resize(n)
+		for i in n:
+			lead[i] = data.sample_array(data.fall_lead, float(i) - 0.5, row)
+			throw[i] = clampf(data.sample_array(data.fall_throw, float(i) - 0.5, row), 0.4, 1.0)
+		_fall_cols[fi] = [data, _smooth_across(lead, 3), _smooth_across(throw, 9)]
+	return _fall_cols[fi]
+
+
+# Is there open space under the falling water (its lower side at local height
+# `under`), or does it run down over rock?
+func _is_hollow(local: Vector3, under: float) -> bool:
+	var from := to_global(Vector3(local.x, under + 0.05, local.z))
+	return _cast(from, from + Vector3.DOWN * (FALL_VOID + 0.05)).is_empty()
+
+
+# Is a point below the rock the water runs over (its top near world height
+# `bed`) in a cave, with a ceiling overhead, rather than in the ground?
+# (From inside the ground the bed is hit from behind, which does not count.)
+func _in_cave(world_pos: Vector3, bed: float) -> bool:
+	var hit := _cast(world_pos, Vector3(world_pos.x, bed + 0.3, world_pos.z))
+	return not hit.is_empty() and (hit["normal"] as Vector3).y < 0.0
+
+
+func _cast(from: Vector3, to: Vector3) -> Dictionary:
+	if not is_inside_tree():
+		return {}
+	# (with a physics thread, rays can only be cast in the physics step)
+	if not Engine.is_in_physics_frame() and ProjectSettings.get_setting("physics/3d/run_on_separate_thread", false):
+		return {}
+	var space := get_world_3d().direct_space_state
+	if space == null:
+		return {}
+	var ray := PhysicsRayQueryParameters3D.create(from, to, collision_mask)
+	ray.hit_back_faces = false
+	return space.intersect_ray(ray)
+
+
+func _row_height_world(world_pos: Vector3, local_y: float) -> float:
+	var local := to_local(world_pos)
+	return to_global(Vector3(local.x, local_y, local.z)).y
+
+
 ## Returns [] when the position is outside this river, else
 ## [surface_height, flow (Vector3, world), depth, weight].
 func query_water(world_pos: Vector3) -> Array:
 	if baked_segments.is_empty() or curve == null:
 		return []
-	var local := to_local(world_pos)
-	var s := curve.get_closest_offset(local)
+	var row := _water_row(world_pos)
+	var s := row.x
 	var seg := _segment_of(s)
 	var data := baked_segments[seg]
 	if data == null or not data.is_valid():
@@ -1602,6 +1823,8 @@ func query_water(world_pos: Vector3) -> Array:
 	var height := data.row_height[j] + off
 	if j + 1 < data.rows:
 		height = lerpf(data.row_height[j], data.row_height[j + 1], fj - float(j)) + off
+	if not is_nan(row.y):
+		height = _row_height_world(world_pos, row.y) + off
 	var flow := side * u + dir * v
 	# weight fades where a junction extension fades the ribbon out
 	var weight := 1.0
@@ -1620,7 +1843,8 @@ func drawn_height(world_pos: Vector3, t: float) -> float:
 	if baked_segments.is_empty() or curve == null:
 		return NAN
 	var mgr := _manager()
-	var s := curve.get_closest_offset(to_local(world_pos))
+	var row := _water_row(world_pos)
+	var s := row.x
 	var seg := _segment_of(s)
 	var data := baked_segments[seg]
 	if data == null or not data.is_valid():
@@ -1640,6 +1864,8 @@ func drawn_height(world_pos: Vector3, t: float) -> float:
 	var base := data.row_height[j]
 	if j + 1 < data.rows:
 		base = lerpf(data.row_height[j], data.row_height[j + 1], fj - float(j))
+	if not is_nan(row.y):
+		base = _row_height_world(world_pos, row.y)
 	var depth := data.sample_array(data.depth, fi, fj)
 	var foam := data.sample_array(data.foam, fi, fj)
 	var off := data.sample_array(data.surface_offset, fi, fj)
@@ -1666,7 +1892,8 @@ func drawn_height(world_pos: Vector3, t: float) -> float:
 func surface_height_near(world_pos: Vector3, margin: float = 2.5) -> float:
 	if baked_segments.is_empty() or curve == null:
 		return NAN
-	var s := curve.get_closest_offset(to_local(world_pos))
+	var row := _water_row(world_pos)
+	var s := row.x
 	var seg := _segment_of(s)
 	var data := baked_segments[seg]
 	if data == null or not data.is_valid():
@@ -1676,7 +1903,7 @@ func surface_height_near(world_pos: Vector3, margin: float = 2.5) -> float:
 	var c := data.row_center[j]
 	if Vector2(world_pos.x - c.x, world_pos.z - c.z).length() > data.row_half_width[j] + margin:
 		return NAN
-	return data.row_height[j]
+	return data.row_height[j] if is_nan(row.y) else _row_height_world(world_pos, row.y)
 
 
 ## Splats this river's baked grid into the world water map (see
@@ -1763,11 +1990,17 @@ func get_water_aabb() -> AABB:
 
 # ----------------------------------------------------------- junction support --
 
-func set_junction(junction: Node, at_end: bool) -> void:
+## Returns true when this changed the river (its mesh then needs a rebuild).
+func set_junction(junction: Node, at_end: bool) -> bool:
 	if at_end:
+		if _junction_b == junction:
+			return false
 		_junction_b = junction
 	else:
+		if _junction_a == junction:
+			return false
 		_junction_a = junction
+	return true
 
 
 ## Flow profile of the last baked row: [fluxes, foam, aeration, world

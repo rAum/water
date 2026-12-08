@@ -79,6 +79,12 @@ func _ready() -> void:
 	_run.call_deferred(shots, wait, debug, style)
 
 
+## The example UI adds its weather node as an internal child.
+func _weather(n: Node) -> Array:
+	var ui := n.get_node_or_null("UI")
+	return ui.get_children(true).filter(func(c: Node) -> bool: return c is WaterRainWeather) if ui != null else []
+
+
 func _bodies(n: Node, out: Array) -> void:
 	if n is WaterRiver or n is WaterPond:
 		out.append(n)
@@ -118,6 +124,9 @@ func _run(shots: Array, wait: float, debug: int, style: String) -> void:
 		get_tree().root.get_node("WaterManager").rain_ripples = _rain
 	if _ripples_rain >= 0.0:
 		get_tree().root.get_node("WaterManager").rain_ripples = _ripples_rain
+	# the weather that follows the rain: there at once, not faded in
+	for w in scene.find_children("*", "WaterRainWeather", true, false) + _weather(scene):
+		w.snap()
 	if style != "":
 		var st: WaterStyle = load("res://addons/flowing_water/styles/%s.tres" % style)
 		for b in bodies:
