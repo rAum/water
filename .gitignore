@@ -34,3 +34,4 @@ addons/ziva_agent/
 
 # OS
 .DS_Store
+/experiments/waterfalls/shots/*.png

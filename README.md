@@ -7,7 +7,7 @@ included (not yet measured on a Deck). Pure GDScript and shaders: no
 GDExtension, nothing to compile.
 
 <p align="center">
-  <img src="docs/images/waterfall.jpg" alt="The demo scene: a stream pouring over a mossy rock ledge into a plunge pool" width="800">
+  <img src="docs/images/waterfall.jpg" alt="A thick white waterfall pouring over a rock ledge into a foaming pool" width="800">
 </p>
 
 <p align="center">
@@ -44,8 +44,20 @@ GDExtension, nothing to compile.
   </tr>
 </table>
 
-Images and clips are recorded in the author's demo scene, which is not part
-of this repository (see [License](#license)).
+Images and clips are recorded in the author's demo scenes, which are not part
+of this repository (see [License](#license)). The waterfall at the top has
+`fall_volume` on and `fall_reach` at 0.35; the clips use the defaults.
+
+## Waterfalls with volume
+
+<p align="center">
+  <img src="experiments/waterfalls/compare/01_void.jpg" alt="Three heavy waterfalls, 2, 7 and 20 m high: above with a gap behind the water, below filled back to the rock" width="800">
+</p>
+
+Optionally (`fall_volume`, experimental), a fall is as thick and violent as
+the water it carries. Heavy falls fill the gap back to the rock (below;
+above, with `fall_fill` at 0). To try it, open this repository in Godot 4.7
+and run the [waterfall gallery](experiments/waterfalls/README.md).
 
 ## Install
 
@@ -74,6 +86,9 @@ quality presets and the gameplay API are covered in the
 ```
 addons/flowing_water/   the addon: the only folder you need in your game
 docs/                   images for this page
+experiments/waterfalls/ waterfall gallery: heights, flows, widths and settings compared
+tools/                  a check of what counts as water around a fall
+project.godot           opens the gallery
 ```
 
 ## License
@@ -82,8 +97,8 @@ Copyright 2026 Piotr Gródek and the Flowing Water contributors. Licensed
 under the [Apache License, Version 2.0](LICENSE); see also [NOTICE](NOTICE).
 
 This repository contains no third-party code or assets. The images on this
-page are the author's own renders of a demo scene that is not distributed
-here; that scene uses CC0 textures and rock scans from
+page are the author's own renders. The demo scenes are not distributed
+here; they use CC0 textures and rock scans from
 [Poly Haven](https://polyhaven.com), which are not included.
 
 ## Disclaimer

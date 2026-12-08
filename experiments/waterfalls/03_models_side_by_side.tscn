@@ -1,0 +1,329 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://experiments/waterfalls/gallery.gd" id="1_1v1t4"]
+[ext_resource type="Script" path="res://addons/flowing_water/render/underwater_effect.gd" id="2_t6dc7"]
+[ext_resource type="ArrayMesh" path="res://experiments/waterfalls/data/03_models_side_by_side_rock_1.res" id="3_5cfye"]
+[ext_resource type="Shape3D" path="res://experiments/waterfalls/data/03_models_side_by_side_shape_1.res" id="4_2xjy6"]
+[ext_resource type="Script" path="res://addons/flowing_water/nodes/water_river.gd" id="5_aoy57"]
+[ext_resource type="Resource" path="res://addons/flowing_water/styles/clear_mountain.tres" id="6_dnevu"]
+[ext_resource type="Script" path="res://addons/flowing_water/bake/water_data.gd" id="7_qr8jt"]
+[ext_resource type="Resource" path="res://experiments/waterfalls/data/03_models_side_by_side_1_water_0.res" id="8_kpa1v"]
+[ext_resource type="ArrayMesh" path="res://experiments/waterfalls/data/03_models_side_by_side_rock_2.res" id="9_bgcg2"]
+[ext_resource type="Shape3D" path="res://experiments/waterfalls/data/03_models_side_by_side_shape_2.res" id="10_w4672"]
+[ext_resource type="Resource" path="res://experiments/waterfalls/data/03_models_side_by_side_2_water_0.res" id="11_a8rgi"]
+[ext_resource type="ArrayMesh" path="res://experiments/waterfalls/data/03_models_side_by_side_rock_3.res" id="12_kslf1"]
+[ext_resource type="Shape3D" path="res://experiments/waterfalls/data/03_models_side_by_side_shape_3.res" id="13_rpdii"]
+[ext_resource type="Resource" path="res://experiments/waterfalls/data/03_models_side_by_side_3_water_0.res" id="14_riobf"]
+[ext_resource type="ArrayMesh" path="res://experiments/waterfalls/data/03_models_side_by_side_rock_4.res" id="15_fasrd"]
+[ext_resource type="Shape3D" path="res://experiments/waterfalls/data/03_models_side_by_side_shape_4.res" id="16_euj05"]
+[ext_resource type="Resource" path="res://experiments/waterfalls/data/03_models_side_by_side_4_water_0.res" id="17_56ms0"]
+[ext_resource type="ArrayMesh" path="res://experiments/waterfalls/data/03_models_side_by_side_rock_5.res" id="18_w24f8"]
+[ext_resource type="Shape3D" path="res://experiments/waterfalls/data/03_models_side_by_side_shape_5.res" id="19_pe3st"]
+[ext_resource type="Resource" path="res://experiments/waterfalls/data/03_models_side_by_side_5_water_0.res" id="20_bcs46"]
+[ext_resource type="ArrayMesh" path="res://experiments/waterfalls/data/03_models_side_by_side_rock_6.res" id="21_qnksd"]
+[ext_resource type="Shape3D" path="res://experiments/waterfalls/data/03_models_side_by_side_shape_6.res" id="22_bp2vj"]
+[ext_resource type="Resource" path="res://experiments/waterfalls/data/03_models_side_by_side_6_water_0.res" id="23_xyknn"]
+
+[sub_resource type="CompositorEffect" id="CompositorEffect_bbfrr"]
+resource_local_to_scene = false
+resource_name = ""
+enabled = true
+effect_callback_type = 4
+needs_motion_vectors = false
+needs_normal_roughness = false
+script = ExtResource("2_t6dc7")
+
+[sub_resource type="Compositor" id="Compositor_37q7s"]
+compositor_effects = Array[CompositorEffect]([SubResource("CompositorEffect_bbfrr")])
+
+[sub_resource type="ProceduralSkyMaterial" id="ProceduralSkyMaterial_qk3sv"]
+sky_top_color = Color(0.2, 0.4, 0.74, 1)
+sky_horizon_color = Color(0.66, 0.77, 0.88, 1)
+ground_bottom_color = Color(0.5, 0.58, 0.62, 1)
+ground_horizon_color = Color(0.64, 0.74, 0.82, 1)
+
+[sub_resource type="Sky" id="Sky_2wcy3"]
+sky_material = SubResource("ProceduralSkyMaterial_qk3sv")
+
+[sub_resource type="Environment" id="Environment_ycsk0"]
+background_mode = 2
+sky = SubResource("Sky_2wcy3")
+ambient_light_source = 3
+ambient_light_energy = 0.8
+tonemap_mode = 2
+tonemap_white = 5.0
+ssao_enabled = true
+
+[sub_resource type="Gradient" id="Gradient_5owiu"]
+colors = PackedColorArray(0.42, 0.41, 0.4, 1, 1, 0.98, 0.94, 1)
+
+[sub_resource type="FastNoiseLite" id="FastNoiseLite_pr6sk"]
+frequency = 0.012
+fractal_octaves = 6
+fractal_gain = 0.62
+
+[sub_resource type="NoiseTexture2D" id="NoiseTexture2D_7471r"]
+noise = SubResource("FastNoiseLite_pr6sk")
+color_ramp = SubResource("Gradient_5owiu")
+seamless = true
+
+[sub_resource type="FastNoiseLite" id="FastNoiseLite_id7c6"]
+frequency = 0.012
+fractal_octaves = 6
+fractal_gain = 0.62
+
+[sub_resource type="NoiseTexture2D" id="NoiseTexture2D_vi15h"]
+noise = SubResource("FastNoiseLite_id7c6")
+seamless = true
+as_normal_map = true
+bump_strength = 10.0
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_m5r2a"]
+vertex_color_use_as_albedo = true
+albedo_texture = SubResource("NoiseTexture2D_7471r")
+roughness = 0.8
+normal_enabled = true
+normal_scale = 1.2
+normal_texture = SubResource("NoiseTexture2D_vi15h")
+uv1_scale = Vector3(0.3, 0.3, 0.3)
+uv1_triplanar = true
+uv1_world_triplanar = true
+
+[sub_resource type="Curve3D" id="Curve3D_u0aue"]
+_data = {
+"points": PackedVector3Array(0, 0, 0, 0, 0, 0, 0, 8.02, -9.6, 0, 0, 0, 0, 0, 0, 0, 8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 4.38134, 0, 0, 0, 0, 0, 0, 0, -0.01, 11.209767, 0, 0, 0, 0, 0, 0, 0, -0.03, 19.809767),
+"tilts": PackedFloat32Array(0, 0, 0, 0, 0)
+}
+point_count = 5
+
+[sub_resource type="Curve3D" id="Curve3D_5gke4"]
+_data = {
+"points": PackedVector3Array(0, 0, 0, 0, 0, 0, 0, 8.02, -9.6, 0, 0, 0, 0, 0, 0, 0, 8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 4.38134, 0, 0, 0, 0, 0, 0, 0, -0.01, 11.209767, 0, 0, 0, 0, 0, 0, 0, -0.03, 19.809767),
+"tilts": PackedFloat32Array(0, 0, 0, 0, 0)
+}
+point_count = 5
+
+[sub_resource type="Curve3D" id="Curve3D_wscxd"]
+_data = {
+"points": PackedVector3Array(0, 0, 0, 0, 0, 0, 0, 8.02, -9.6, 0, 0, 0, 0, 0, 0, 0, 8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 4.38134, 0, 0, 0, 0, 0, 0, 0, -0.01, 11.209767, 0, 0, 0, 0, 0, 0, 0, -0.03, 19.809767),
+"tilts": PackedFloat32Array(0, 0, 0, 0, 0)
+}
+point_count = 5
+
+[sub_resource type="Curve3D" id="Curve3D_8e6jh"]
+_data = {
+"points": PackedVector3Array(0, 0, 0, 0, 0, 0, 0, 8.02, -9.6, 0, 0, 0, 0, 0, 0, 0, 8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 4.38134, 0, 0, 0, 0, 0, 0, 0, -0.01, 11.209767, 0, 0, 0, 0, 0, 0, 0, -0.03, 19.809767),
+"tilts": PackedFloat32Array(0, 0, 0, 0, 0)
+}
+point_count = 5
+
+[sub_resource type="Curve3D" id="Curve3D_4aus8"]
+_data = {
+"points": PackedVector3Array(0, 0, 0, 0, 0, 0, 0, 8.02, -9.6, 0, 0, 0, 0, 0, 0, 0, 8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 4.38134, 0, 0, 0, 0, 0, 0, 0, -0.01, 11.209767, 0, 0, 0, 0, 0, 0, 0, -0.03, 19.809767),
+"tilts": PackedFloat32Array(0, 0, 0, 0, 0)
+}
+point_count = 5
+
+[sub_resource type="Curve3D" id="Curve3D_q3u5u"]
+_data = {
+"points": PackedVector3Array(0, 0, 0, 0, 0, 0, 0, 8.02, -9.6, 0, 0, 0, 0, 0, 0, 0, 8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 4.38134, 0, 0, 0, 0, 0, 0, 0, -0.01, 11.209767, 0, 0, 0, 0, 0, 0, 0, -0.03, 19.809767),
+"tilts": PackedFloat32Array(0, 0, 0, 0, 0)
+}
+point_count = 5
+
+[node name="Waterfalls" type="Node3D" unique_id=902405251]
+script = ExtResource("1_1v1t4")
+
+[node name="Camera" type="Camera3D" parent="." unique_id=1078698900]
+transform = Transform3D(1, 0, 0, 0, 0.99875027, 0.04997917, 0, -0.04997917, 0.99875027, 0, 4.6, 53.5)
+compositor = SubResource("Compositor_37q7s")
+current = true
+fov = 55.0
+
+[node name="Sun" type="DirectionalLight3D" parent="." unique_id=2110711119]
+transform = Transform3D(0.73168886, -0.5121019, 0.44987008, 0, 0.6599831, 0.7512804, -0.6816388, -0.54970354, 0.4829023, 0, 0, 0)
+light_color = Color(1, 0.96, 0.89, 1)
+light_energy = 1.25
+shadow_enabled = true
+directional_shadow_max_distance = 120.0
+
+[node name="Environment" type="WorldEnvironment" parent="." unique_id=1328642363]
+environment = SubResource("Environment_ycsk0")
+
+[node name="Fall1_8m_6p0m3s_w4p0" type="Node3D" parent="." unique_id=1771121842]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -27.5, 0, 0)
+
+[node name="Rock" type="MeshInstance3D" parent="Fall1_8m_6p0m3s_w4p0" unique_id=673358112]
+material_override = SubResource("StandardMaterial3D_m5r2a")
+mesh = ExtResource("3_5cfye")
+
+[node name="Body" type="StaticBody3D" parent="Fall1_8m_6p0m3s_w4p0" unique_id=94486340]
+
+[node name="Shape" type="CollisionShape3D" parent="Fall1_8m_6p0m3s_w4p0/Body" unique_id=1619971319]
+shape = ExtResource("4_2xjy6")
+
+[node name="River" type="Path3D" parent="Fall1_8m_6p0m3s_w4p0" unique_id=1429686199]
+curve = SubResource("Curve3D_u0aue")
+script = ExtResource("5_aoy57")
+widths = PackedFloat32Array(2, 2, 2.2, 2.8, 2)
+style = ExtResource("6_dnevu")
+discharge = 6.0
+baked_segments = Array[ExtResource("7_qr8jt")]([ExtResource("8_kpa1v")])
+
+[node name="Sign" type="Label3D" parent="Fall1_8m_6p0m3s_w4p0" unique_id=1408179005]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -3.7, 1.3, 19.209766)
+text = "1 thin sheet (before)
+8 m drop, 4.0 m wide
+6.0 m³/s"
+font_size = 96
+outline_size = 24
+
+[node name="Fall2_8m_6p0m3s_w4p0" type="Node3D" parent="." unique_id=760792626]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -16.5, 0, 0)
+
+[node name="Rock" type="MeshInstance3D" parent="Fall2_8m_6p0m3s_w4p0" unique_id=1980708003]
+material_override = SubResource("StandardMaterial3D_m5r2a")
+mesh = ExtResource("9_bgcg2")
+
+[node name="Body" type="StaticBody3D" parent="Fall2_8m_6p0m3s_w4p0" unique_id=893278222]
+
+[node name="Shape" type="CollisionShape3D" parent="Fall2_8m_6p0m3s_w4p0/Body" unique_id=2056792145]
+shape = ExtResource("10_w4672")
+
+[node name="River" type="Path3D" parent="Fall2_8m_6p0m3s_w4p0" unique_id=2024962620]
+curve = SubResource("Curve3D_5gke4")
+script = ExtResource("5_aoy57")
+widths = PackedFloat32Array(2, 2, 2.2, 2.8, 2)
+style = ExtResource("6_dnevu")
+discharge = 6.0
+fall_volume = 33
+fall_reach = 0.35
+baked_segments = Array[ExtResource("7_qr8jt")]([ExtResource("11_a8rgi")])
+
+[node name="Sign" type="Label3D" parent="Fall2_8m_6p0m3s_w4p0" unique_id=1173954241]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -3.7, 1.3, 19.209766)
+text = "2 break-up by height
+8 m drop, 4.0 m wide
+6.0 m³/s"
+font_size = 96
+outline_size = 24
+
+[node name="Fall3_8m_6p0m3s_w4p0" type="Node3D" parent="." unique_id=76093287]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -5.5, 0, 0)
+
+[node name="Rock" type="MeshInstance3D" parent="Fall3_8m_6p0m3s_w4p0" unique_id=416192176]
+material_override = SubResource("StandardMaterial3D_m5r2a")
+mesh = ExtResource("12_kslf1")
+
+[node name="Body" type="StaticBody3D" parent="Fall3_8m_6p0m3s_w4p0" unique_id=1911099341]
+
+[node name="Shape" type="CollisionShape3D" parent="Fall3_8m_6p0m3s_w4p0/Body" unique_id=959345534]
+shape = ExtResource("13_rpdii")
+
+[node name="River" type="Path3D" parent="Fall3_8m_6p0m3s_w4p0" unique_id=176302980]
+curve = SubResource("Curve3D_wscxd")
+script = ExtResource("5_aoy57")
+widths = PackedFloat32Array(2, 2, 2.2, 2.8, 2)
+style = ExtResource("6_dnevu")
+discharge = 6.0
+fall_volume = 35
+fall_reach = 0.35
+baked_segments = Array[ExtResource("7_qr8jt")]([ExtResource("14_riobf")])
+
+[node name="Sign" type="Label3D" parent="Fall3_8m_6p0m3s_w4p0" unique_id=1871607596]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -3.7, 1.3, 19.209766)
+text = "3 + air bulking
+8 m drop, 4.0 m wide
+6.0 m³/s"
+font_size = 96
+outline_size = 24
+
+[node name="Fall4_8m_6p0m3s_w4p0" type="Node3D" parent="." unique_id=985794246]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 5.5, 0, 0)
+
+[node name="Rock" type="MeshInstance3D" parent="Fall4_8m_6p0m3s_w4p0" unique_id=1655289229]
+material_override = SubResource("StandardMaterial3D_m5r2a")
+mesh = ExtResource("15_fasrd")
+
+[node name="Body" type="StaticBody3D" parent="Fall4_8m_6p0m3s_w4p0" unique_id=1526460359]
+
+[node name="Shape" type="CollisionShape3D" parent="Fall4_8m_6p0m3s_w4p0/Body" unique_id=1802069842]
+shape = ExtResource("16_euj05")
+
+[node name="River" type="Path3D" parent="Fall4_8m_6p0m3s_w4p0" unique_id=352015009]
+curve = SubResource("Curve3D_8e6jh")
+script = ExtResource("5_aoy57")
+widths = PackedFloat32Array(2, 2, 2.2, 2.8, 2)
+style = ExtResource("6_dnevu")
+discharge = 6.0
+fall_volume = 39
+fall_reach = 0.35
+baked_segments = Array[ExtResource("7_qr8jt")]([ExtResource("17_56ms0")])
+
+[node name="Sign" type="Label3D" parent="Fall4_8m_6p0m3s_w4p0" unique_id=1714502880]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -3.7, 1.3, 19.209766)
+text = "4 + ropes
+8 m drop, 4.0 m wide
+6.0 m³/s"
+font_size = 96
+outline_size = 24
+
+[node name="Fall5_8m_6p0m3s_w4p0" type="Node3D" parent="." unique_id=1440828454]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 16.5, 0, 0)
+
+[node name="Rock" type="MeshInstance3D" parent="Fall5_8m_6p0m3s_w4p0" unique_id=125422358]
+material_override = SubResource("StandardMaterial3D_m5r2a")
+mesh = ExtResource("18_w24f8")
+
+[node name="Body" type="StaticBody3D" parent="Fall5_8m_6p0m3s_w4p0" unique_id=2031435772]
+
+[node name="Shape" type="CollisionShape3D" parent="Fall5_8m_6p0m3s_w4p0/Body" unique_id=1817287377]
+shape = ExtResource("19_pe3st")
+
+[node name="River" type="Path3D" parent="Fall5_8m_6p0m3s_w4p0" unique_id=980183683]
+curve = SubResource("Curve3D_4aus8")
+script = ExtResource("5_aoy57")
+widths = PackedFloat32Array(2, 2, 2.2, 2.8, 2)
+style = ExtResource("6_dnevu")
+discharge = 6.0
+fall_volume = 47
+fall_reach = 0.35
+baked_segments = Array[ExtResource("7_qr8jt")]([ExtResource("20_bcs46")])
+
+[node name="Sign" type="Label3D" parent="Fall5_8m_6p0m3s_w4p0" unique_id=420910063]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -3.7, 1.3, 19.209766)
+text = "5 + gathering
+8 m drop, 4.0 m wide
+6.0 m³/s"
+font_size = 96
+outline_size = 24
+
+[node name="Fall6_8m_6p0m3s_w4p0" type="Node3D" parent="." unique_id=1678223941]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 27.5, 0, 0)
+
+[node name="Rock" type="MeshInstance3D" parent="Fall6_8m_6p0m3s_w4p0" unique_id=645450861]
+material_override = SubResource("StandardMaterial3D_m5r2a")
+mesh = ExtResource("21_qnksd")
+
+[node name="Body" type="StaticBody3D" parent="Fall6_8m_6p0m3s_w4p0" unique_id=611913945]
+
+[node name="Shape" type="CollisionShape3D" parent="Fall6_8m_6p0m3s_w4p0/Body" unique_id=984931153]
+shape = ExtResource("22_bp2vj")
+
+[node name="River" type="Path3D" parent="Fall6_8m_6p0m3s_w4p0" unique_id=1082041735]
+curve = SubResource("Curve3D_q3u5u")
+script = ExtResource("5_aoy57")
+widths = PackedFloat32Array(2, 2, 2.2, 2.8, 2)
+style = ExtResource("6_dnevu")
+discharge = 6.0
+fall_volume = 63
+fall_reach = 0.35
+baked_segments = Array[ExtResource("7_qr8jt")]([ExtResource("23_xyknn")])
+
+[node name="Sign" type="Label3D" parent="Fall6_8m_6p0m3s_w4p0" unique_id=633974598]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -3.7, 1.3, 19.209766)
+text = "6 + impact
+8 m drop, 4.0 m wide
+6.0 m³/s"
+font_size = 96
+outline_size = 24
