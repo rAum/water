@@ -16,8 +16,8 @@ change how much of the void behind them they fill, `P` switches the pool there; 
 `fall_volume` and reach 1). `real_scene.jpg` is the `03_waterfall` example of
 the development branch, as it is and with every option on at reach 0.35.
 `01_void.jpg` shows the void behind heavy falls open (`fall_fill` 0) and filled.
-`01_lip.jpg` (the side of a heavy fall's brink), `01_landing_foam.jpg` and
-`real_mist.jpg` are close-ups of single fixes.
+`01_lip.jpg` (the side of a heavy fall's brink), `real_lip_rock.jpg` (a rock
+standing on the brink), `01_landing_foam.jpg` and `real_mist.jpg` are close-ups of single fixes.
 
 ## Why falls looked thin
 
@@ -86,8 +86,6 @@ for a bank up to 4 m further out and fills level to it. Needs a re-bake.
 - A heavy fall thrown far out (7 m, 16 m³/s at reach 1: 5 m from the rock) is
   beyond the limit and keeps its open pocket under the lip. Lower
   `fall_reach` or raise `fall_fill`.
-- Where a rock breaks the lip, a fall with `fall_volume` can show hard-edged
-  patches around it, more so at a low `fall_reach`.
 - `fall_reach` is one value for all falls of a river.
 - With a reach below 1, the foam baked for the old landing place stays in the
   pool until it is covered or re-baked with a shorter curve.

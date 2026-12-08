@@ -858,6 +858,12 @@ void fragment() {
 		n_face = -n_face;
 	}
 	bool from_below = dot(view_dir, n_face) < 0.0;
+	if (has_volume) {
+		// (where the columns of a thick fall bend apart its mesh normal can lie
+		// along the surface and tells nothing: the triangle itself knows. The
+		// outsides of the river's meshes are wound as back faces)
+		from_below = FRONT_FACING;
+	}
 	if (from_below) {
 		n_world = -n_world;
 	}
@@ -1144,11 +1150,12 @@ void fragment() {
 			fall_dens = mix(fall_dens, dens_c, thin * 0.6);
 			// (a rock parts the sheet below it; on the brink itself the water
 			// still closes round the rock, so the gap opens on the way down)
-			// (with a volume the sheet can hang over cells the bake counts as
-			// pool: a wake there is the pool's, not a gap in the sheet)
-			float gap_w = has_volume ? fall : 1.0;
-			float parted = 1.0 - 0.96 * smoothstep(0.05, 0.4, ax.b) * smoothstep(0.08, 0.4, v_fall_t) * gap_w;
-			fall_cover *= parted;
+			// (not with a volume: such a fall closes again below the rock, and
+			// comes down elsewhere than the baked rows, whose wakes would cut
+			// square holes in it)
+			if (!has_volume) {
+				fall_cover *= 1.0 - 0.96 * smoothstep(0.05, 0.4, ax.b) * smoothstep(0.08, 0.4, v_fall_t);
+			}
 			// unbroken and clear at the lip, aerated white after a short fall
 			// (thin water between the strands stays translucent: you see the
 			// rock through it)
@@ -1189,9 +1196,7 @@ void fragment() {
 				}
 				float torn_w = flank * max(lower, smoothstep(-0.02, 0.02, v_fall_t));
 				fall_white = max(fall_white, torn_w * mix(0.75, 1.0, smoothstep(0.15, 0.6, fall_dens)));
-				// (the slack water along a bank is no rock that parts the side)
-				parted = mix(1.0, parted, smoothstep(0.4, 0.8, v_volume.x / q_mean));
-				side_cover = torn_w * parted;
+				side_cover = torn_w;
 				fall_cover = max(fall_cover, side_cover);
 			}
 			// Its foot is not a sheet any more: where it hits the pool the

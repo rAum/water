@@ -1633,6 +1633,14 @@ func _path_over_rock(flow: Dictionary, path: PackedFloat32Array) -> void:
 	var hw: float = float(fr["half_width"]) + MARGIN
 	var lip := Vector3(fall[4].x, fall[2], fall[4].y)
 	var gt := global_transform
+	# However much rock is in its way, water does not get further out than the
+	# arc it would fly free: beyond that the rock (the bank beside the fall)
+	# covers the water. Pushed out over it, it would stand off as a flap.
+	var most := path.duplicate()
+	for i in ax:
+		var run := maxf(float(fall[5]) + (lead[i] if not lead.is_empty() else 0.0), 0.1 * float(fall[5]))
+		for k in PATH_STEPS + 1:
+			most[k * ax + i] = maxf(most[k * ax + i], run * float(k) / float(PATH_STEPS))
 	var out := PackedFloat32Array()     # the rock's own outline, where it counts
 	out.resize(ax)
 	out.fill(-INF)
@@ -1672,7 +1680,7 @@ func _path_over_rock(flow: Dictionary, path: PackedFloat32Array) -> void:
 			var f1 := drop * pow(float(k + 1) / float(PATH_STEPS), 2.0)
 			var lean := (0.6 + 1.4 * exp(-f0 / 0.6)) * (f1 - f0)
 			for i in ax:
-				path[k * ax + i] = maxf(path[k * ax + i], minf(path[(k + 1) * ax + i], last) - lean)
+				path[k * ax + i] = minf(maxf(path[k * ax + i], minf(path[(k + 1) * ax + i], last) - lean), most[k * ax + i])
 		for k in range(1, PATH_STEPS + 1):
 			var row := _smooth_across(path.slice(k * ax, k * ax + ax), 4)
 			for i in ax:
