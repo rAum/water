@@ -9,6 +9,11 @@ GDExtension, nothing to compile.
 <p align="center">
   <img src="docs/images/waterfall.jpg" alt="A thick white waterfall pouring over a rock ledge into a foaming pool" width="800">
 </p>
+<p align="center">
+  See here how I use it in my game and check youtube video:
+</p>
+
+  [![Interactive water in Jan Twardowski game (Godot)](https://img.youtube.com/vi/tzGb0UrBmG4/maxresdefault.jpg)](https://www.youtube.com/watch?v=tzGb0UrBmG4)
 
 <p align="center">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-blue" alt="License: Apache-2.0"></a>
