@@ -90,6 +90,23 @@ falls are built:
   before the brink and leaves it at that height, and the river's own
   colour and foam carry on over the edge, so there is no seam between
   river and fall.
+- **Volume** (experimental, off by default): `fall_volume` on the river
+  makes a fall as thick, white and violent as the water it carries and the
+  height it drops: break-up by height, widening by entrained air, ropes,
+  gathering into a column, and impact, each on its own switch.
+  `fall_thickness` scales the thickness. *Pool behind* carries the pool's
+  surface on behind the fall, back to the rock. `fall_fill` lets heavy water
+  fill the void between the fall and the rock, from the lip down to the
+  pool; light falls hang free and caves stay open. No re-bake needed.
+- **Distance from the cliff**: `fall_reach` on the river, or the handle on
+  the orange line below each fall. 1 lands on the foot of the curve (the
+  full arc), 0 runs straight down the rock face and over its ledges. One
+  value for all falls of a river; no re-bake needed.
+- **Filling the bed**: where the bed is wider than the drawn width, as in a
+  plunge pool, the bake lets the water fill it level to its banks
+  (`fill_to_banks`, on by default, up to 4 m a side). Rivers baked before
+  this need a re-bake. With no bank to hold it, the surface still runs down
+  to the ground at the sides.
 - **Aeration**: clear and glassy where it leaves the lip unbroken, white
   once it has taken in air, tearing into separate strands lower down.
   Thin water breaks up first: the baked thickness x speed (the water

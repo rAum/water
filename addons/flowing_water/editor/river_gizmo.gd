@@ -5,11 +5,16 @@
 extends EditorNode3DGizmoPlugin
 ## Width handles for WaterRiver: one handle on each side of every curve
 ## point. Dragging changes the width at that point; undo/redo works.
+## Below every waterfall an orange line runs from the cliff to the foot of the
+## curve: its handle drags how far the falls are thrown (fall_reach).
+
+const FALL_IDS := 100000     # handle ids from here on are falls
 
 
 func _init() -> void:
 	create_handle_material("handles")
 	create_material("lines", Color(0.35, 0.8, 0.9, 0.7))
+	create_material("fall_lines", Color(1.0, 0.55, 0.1), false, true)
 
 
 func _get_gizmo_name() -> String:
@@ -37,6 +42,17 @@ func _redraw(gizmo: EditorNode3DGizmo) -> void:
 		ids.append(p * 2)
 		handles.append(pos - side * w)
 		ids.append(p * 2 + 1)
+	var fall_lines := PackedVector3Array()
+	var falls := river.fall_spans()
+	for n in falls.size():
+		var under: Vector3 = falls[n][0]
+		var foot: Vector3 = falls[n][1]
+		handles.append(under.lerp(foot, river.fall_reach))
+		ids.append(FALL_IDS + n)
+		fall_lines.append(under)
+		fall_lines.append(foot)
+	if not fall_lines.is_empty():
+		gizmo.add_lines(fall_lines, get_material("fall_lines", gizmo))
 	gizmo.add_handles(handles, get_material("handles", gizmo), ids)
 
 	# edge lines so the width reads while editing
@@ -68,11 +84,15 @@ func _redraw(gizmo: EditorNode3DGizmo) -> void:
 
 
 func _get_handle_name(gizmo: EditorNode3DGizmo, handle_id: int, _secondary: bool) -> String:
+	if handle_id >= FALL_IDS:
+		return "Fall reach"
 	return "Width %d" % (handle_id / 2)
 
 
 func _get_handle_value(gizmo: EditorNode3DGizmo, handle_id: int, _secondary: bool) -> Variant:
 	var river := gizmo.get_node_3d() as WaterRiver
+	if handle_id >= FALL_IDS:
+		return river.fall_reach
 	var p := handle_id / 2
 	return river.widths[p] if p < river.widths.size() else 2.0
 
@@ -80,6 +100,9 @@ func _get_handle_value(gizmo: EditorNode3DGizmo, handle_id: int, _secondary: boo
 func _set_handle(gizmo: EditorNode3DGizmo, handle_id: int, _secondary: bool,
 		camera: Camera3D, screen_pos: Vector2) -> void:
 	var river := gizmo.get_node_3d() as WaterRiver
+	if handle_id >= FALL_IDS:
+		_drag_reach(river, handle_id - FALL_IDS, camera, screen_pos)
+		return
 	var p := handle_id / 2
 	if river.curve == null or p >= river.curve.point_count:
 		return
@@ -104,9 +127,34 @@ func _set_handle(gizmo: EditorNode3DGizmo, handle_id: int, _secondary: bool,
 	river.widths = river.widths      # trigger the setter -> rebuild
 
 
+## The point of the fall's line nearest the mouse (works side-on too).
+func _drag_reach(river: WaterRiver, n: int, camera: Camera3D, screen_pos: Vector2) -> void:
+	var falls := river.fall_spans()
+	if n >= falls.size():
+		return
+	var a := river.to_global(falls[n][0])
+	var b := river.to_global(falls[n][1])
+	var eye := camera.project_ray_origin(screen_pos)
+	var near := Geometry3D.get_closest_points_between_segments(
+		a, b, eye, eye + camera.project_ray_normal(screen_pos) * 4000.0)
+	var reach := snappedf(near[0].distance_to(a) / maxf(a.distance_to(b), 0.01), 0.01)
+	if not is_equal_approx(reach, river.fall_reach):
+		river.fall_reach = reach
+
+
 func _commit_handle(gizmo: EditorNode3DGizmo, handle_id: int, _secondary: bool,
 		restore: Variant, cancel: bool) -> void:
 	var river := gizmo.get_node_3d() as WaterRiver
+	if handle_id >= FALL_IDS:
+		if cancel:
+			river.fall_reach = restore
+			return
+		var ur := EditorInterface.get_editor_undo_redo()
+		ur.create_action("Change fall reach")
+		ur.add_do_property(river, "fall_reach", river.fall_reach)
+		ur.add_undo_property(river, "fall_reach", restore)
+		ur.commit_action()
+		return
 	var p := handle_id / 2
 	if cancel:
 		river.widths[p] = restore

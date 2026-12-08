@@ -170,6 +170,15 @@ uniform vec2 fall_hit_s = vec2(-1.0);
 // fall texture units per second of the water's flight
 #define FALL_TEX_RATE 0.6
 
+// Volume of the falls (WaterRiver.fall_volume, same bits) and the width of
+// the ropes the water gathers into (m)
+uniform int fall_volume = 0;
+uniform float fall_rope_size = 1.0;
+#define FALL_BREAKUP 1
+#define FALL_BULKING 2
+#define FALL_ROPES 4
+#define FALL_IMPACT 16
+
 // --- varyings -----------------------------------------------------------------
 varying vec2 v_metric;      // metres: x across (river) / world x (pond), y downstream / world z
 varying vec2 v_wave_slope;  // standing-wave slope contribution
@@ -182,6 +191,8 @@ varying float v_fall_t;     // 0 at a waterfall's lip .. 1 at its foot (0 off fa
 varying vec3 v_flight;
 varying float v_plunge;
 varying float v_wander;    // falls: sideways wander of a column (metres)    // 1 where a fall lands in the pool, fading downstream (CUSTOM0.w)     // falls: seconds since the lip, speed (m/s), metres fallen (CUSTOM0)
+varying vec4 v_volume;      // falls with a volume: CUSTOM1 (flow m^2/s, fallen / break-up length, solid, air)
+varying vec2 v_rope;        // falls with ropes: height 0..1, slope across
 varying float v_shell;      // 1 = upper surface, 0 = lower surface of a falling sheet
 
 const float WPI = 3.14159265;
