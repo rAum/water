@@ -17,7 +17,7 @@
 //   FLOW_TEXTURES 1..3     painted wave and foam maps riding the current in
 //                          place of the noise layers (1: no flow phases,
 //                          2: two phases, 3: plus close-range foam)
-//   RAIN_LAYERS 1..3       raindrop rings + splashes (rain_intensity > 0)
+//   RAIN_LAYERS 1..4       layers of raindrop rings (rain_ripples > 0)
 //
 // Mesh contract (built by water_river.gd / water_pond.gd):
 //   UV      = baked-grid uv for flow_tex / aux_tex
@@ -39,9 +39,9 @@
 global uniform float flowing_water_time;
 #define TIME flowing_water_time
 
-// Rain on the water, 0..1 (WaterManager.rain_intensity). Every variant
-// roughens the surface with it; RAIN_LAYERS (1-3, not on the far shaders)
-// also draws the drops: rings and splashes, procedural, no texture and no
+// Rain on the water, 0..1 (WaterManager.rain_ripples). Every variant
+// roughens the surface with it; RAIN_LAYERS (1-4, not on the far shaders)
+// also draws the rings the drops leave: procedural, no texture and no
 // simulation. At 0 the whole block is skipped by one uniform branch.
 global uniform float flowing_water_rain;
 
@@ -52,41 +52,60 @@ vec3 rain_hash3(vec2 p) {
 	return fract((q.xxy + q.yzz) * q.zyx);
 }
 
-// One layer of drops: at most one drop per cell per cycle, landing at a
-// random place and moment, with its own size and strength. Each layer's
-// grid is turned and scaled differently, so no row or rhythm shows. The grid
-// drifts with the current during a cycle, so the rings ride the water; it
-// jumps back only when the cycle starts over and every ring of it has died.
-// Returns the radial slope (xy, metric frame) and the splash (z).
-vec3 rain_layer(vec2 p, vec2 flow, mat2 rot, float cell, float rate, float seed, float density) {
-	float cyc = TIME * rate + seed;
+// Half of a layer of drops: at most one per cell (m) and period (s), at a
+// random place and moment, with its own size. Each layer's grid is turned and
+// scaled differently, so no row or rhythm shows. The grid drifts with the
+// current during a period, so the rings ride the water; it jumps back only
+// when the period starts over and every ring of it has died. `px` is the size of a
+// pixel on the water: ripples finer than that are faded, not left to flicker.
+// Returns the slope (metric frame).
+vec2 rain_drops(vec2 p, vec2 flow, vec2 turn, float cell, float period, float seed, float density, float px) {
+	float cyc = TIME / period + seed;
 	float a = fract(cyc);
-	float n = floor(cyc);
-	vec2 q = rot * (p - flow * (a / rate)) / cell;
+	float n = mod(floor(cyc), 289.0);
+	vec2 q = p - flow * ((a - 0.5) * period);
+	q = vec2(turn.x * q.x - turn.y * q.y, turn.y * q.x + turn.x * q.y) / cell;
 	vec2 id = floor(q);
 	vec3 h = rain_hash3(id * 1.37 + vec2(n * 17.13 + seed * 31.0, n * 7.71 - seed * 5.3));
 	if (h.z > density) {
-		return vec3(0.0);
+		return vec2(0.0);
 	}
 	vec3 g = rain_hash3(id.yx * 2.13 + vec2(n * 3.17 + seed * 11.0, n * 13.9));
-	// big drops ring long and wide, small ones are gone in a moment
-	float size = mix(0.4, 1.0, g.x * g.x);
-	float life = mix(0.3, 0.7, size);
+	float size = mix(0.4, 1.0, g.x);
+	// how far the ring gets (it has to end inside its cell) and how long that
+	// takes: ripples this short travel at about a quarter of a metre a second
+	float reach = 0.46 * size;
+	vec2 c = vec2(reach + 0.02) + h.xy * (0.96 - 2.0 * reach);
+	vec2 d = (q - id - c) * cell;
+	reach *= cell;
+	float life = reach * 3.4 / period;
 	float t = (a - g.y * (1.0 - life)) / life;
-	if (t <= 0.0 || t >= 1.0) {
-		return vec3(0.0);
+	float r = length(d);
+	if (t <= 0.0 || t >= 1.0 || r > reach) {
+		return vec2(0.0);
 	}
-	vec2 d = q - id - (vec2(0.3) + h.xy * 0.4);
-	float r = length(d) / size;
-	// the ring runs out fast and slows down (radius ~ sqrt of its age), a
-	// second, weaker one trails it; both flatten as they spread
-	float front = sqrt(t) * 0.25;
-	float x = (r - front) * 40.0;
-	float env = exp(-x * x * 0.11) * (1.0 - t) * (1.0 - t);
-	float slope = sin(x * 1.9) * env * mix(0.5, 1.4, g.z) * mix(0.8, 1.3, size);
-	// the splash: a drop's crown flashing white for an instant where it hits
-	float splash = (1.0 - smoothstep(0.02, 0.05, r)) * (1.0 - smoothstep(0.0, 0.12, t)) * size;
-	return vec3(transpose(rot) * (d / max(length(d), 1e-4)) * slope, splash);
+	// a short train of ripples behind a sharp front, shortest for small drops
+	float wave = 0.013 + 0.075 * reach;
+	float front = reach * t * (1.35 - 0.35 * t);
+	float x = (r - front) / wave;
+	float env = x > 0.0 ? max(1.0 - x * 1.6, 0.0) : exp(x * 0.85);
+	// a ring thins out as its energy spreads round a longer circle
+	float amp = (1.0 - t) * smoothstep(0.0, 0.06, t) * 1.7 / (0.6 + front * 9.0);
+	amp *= mix(0.5, 1.15, g.z) * smoothstep(0.0, wave * 0.7, r) * (1.0 - smoothstep(0.22, 0.6, px / wave));
+	d = d / max(r, 1e-4) * sin(x * 6.2832) * env * amp;
+	return vec2(turn.x * d.x + turn.y * d.y, turn.x * d.y - turn.y * d.x);
+}
+
+// A whole layer: two halves half a period apart. No ring lives longer than
+// half a period, so one half fills while the other empties and the number of
+// rings on the water stays the same: one alone would come and go in pulses.
+vec2 rain_layer(vec2 p, vec2 flow, vec2 turn, float cell, float seed, float density, float px) {
+	if (density <= 0.0) {
+		return vec2(0.0);
+	}
+	float period = 0.46 * cell * 3.4 / 0.5;
+	return rain_drops(p, flow, turn, cell, period, seed, density, px)
+		+ rain_drops(p + vec2(0.37, 0.61), flow, vec2(-turn.y, turn.x), cell, period, seed + 0.5, density, px);
 }
 #endif
 
@@ -685,40 +704,56 @@ void fragment() {
 	vec3 rip = ripple_sample(v_world.xz);
 	sl += rip.yz * 2.0;
 	// --- rain: rings where the drops land, and a pelted, matte surface --------
-	float rain_splash = 0.0;
+	// A drizzle leaves a smooth surface with a wide ring here and there. The
+	// harder it rains the more small, short-lived rings crowd in, until single
+	// ones are lost and the water is just rough.
 	float rain_w = 0.0;
+	float rain_rough = 0.0;
 	if (flowing_water_rain > 0.001) {
+		float rain = flowing_water_rain;
 		// not on a falling sheet; in white water the rings are lost in the churn
-		rain_w = flowing_water_rain * (1.0 - fall) * step(v_fall_t, 0.001)
-			* (1.0 - smoothstep(1.5, 3.5, speed));
-		float rd = length(v_world - (INV_VIEW_MATRIX * vec4(0.0, 0.0, 0.0, 1.0)).xyz);
-		// rain falls in patches and gusts: how hard it comes down drifts over
-		// the water (one low-mip read), so the drops never cover it evenly
-		float rain_patch = smoothstep(0.3, 0.7, textureLod(noise_tex, v_world.xz * 0.045 + TIME * vec2(0.013, 0.008), 3.0).b);
-		// the fine chop of countless small drops: two fine noise reads
-		// running against each other, so it boils instead of sliding
-		float chop_w = rain_w * (1.0 - smoothstep(30.0, 70.0, rd));
+		rain_w = (1.0 - fall) * step(v_fall_t, 0.001) * (1.0 - smoothstep(1.5, 3.5, speed));
+		vec2 mx = dFdx(v_metric);
+		vec2 my = dFdy(v_metric);
+		// (seen at a slant a pixel is long and narrow: between the two)
+		float px = sqrt(length(mx) * length(my));
+		// rain falls in gusts: how hard it comes down drifts over the water
+		float gust = mix(0.6, 1.25, smoothstep(0.3, 0.7,
+			textureLod(noise_tex, v_world.xz * 0.045 + TIME * vec2(0.013, 0.008), 3.0).b));
+		// where the rings are too fine to draw, their sum: a fine chop, two
+		// noise reads running against each other so it boils instead of sliding
+		float chop_w = rain_w * rain * gust * (1.0 - smoothstep(0.03, 0.09, px));
+#ifdef RAIN_LAYERS
+		chop_w *= mix(0.3, 1.0, smoothstep(0.004, 0.015, px));
+#endif
 		if (chop_w > 0.01) {
-			vec2 c1 = texture(noise_tex, v_metric * 1.9 + vec2(TIME * 0.37, TIME * 0.21)).rg - 0.5;
-			vec2 c2 = texture(noise_tex, v_metric * 2.7 - vec2(TIME * 0.29, -TIME * 0.41)).rg - 0.5;
-			sl += (c1 + c2) * 0.22 * chop_w * mix(0.45, 1.2, rain_patch);
+			vec2 c1 = texture(noise_tex, v_metric * 3.1 + vec2(TIME * 0.67, TIME * 0.41)).rg - 0.5;
+			vec2 c2 = texture(noise_tex, v_metric * 4.3 - vec2(TIME * 0.59, -TIME * 0.71)).rg - 0.5;
+			sl += (c1 + c2) * 0.4 * chop_w;
 		}
 #ifdef RAIN_LAYERS
-		// single rings only up close: past ~30 m they are below a pixel
-		float ring_w = rain_w * (1.0 - smoothstep(14.0, 30.0, rd));
-		if (ring_w > 0.01) {
-			float dens = mix(0.3, 1.0, flowing_water_rain) * mix(0.35, 1.3, rain_patch);
-			vec3 rr = rain_layer(v_metric, flow, mat2(vec2(0.946, 0.326), vec2(-0.326, 0.946)), 0.53, 1.07, 0.0, dens);
+		if (rain_w > 0.01 && px < 0.03) {
+			vec2 rr = rain_layer(v_metric, flow, vec2(0.946, 0.326), 0.37, 0.0,
+				min(rain * 1.6, 0.9) * gust, px);
 #if RAIN_LAYERS >= 2
-			rr += rain_layer(v_metric + vec2(3.7, 1.9), flow, mat2(vec2(0.438, -0.899), vec2(0.899, 0.438)), 0.41, 1.31, 0.41, dens);
+			rr += rain_layer(v_metric + vec2(3.7, 1.9), flow, vec2(0.438, -0.899), 0.2, 0.41,
+				smoothstep(0.1, 0.9, rain) * gust, px);
 #endif
 #if RAIN_LAYERS >= 3
-			rr += rain_layer(v_metric + vec2(0.17, 7.29), flow, mat2(vec2(-0.682, 0.731), vec2(-0.731, -0.682)), 0.71, 0.83, 0.73, dens);
+			rr += rain_layer(v_metric + vec2(0.17, 7.29), flow, vec2(-0.682, 0.731), 0.68, 0.73,
+				// (wide rings live long: a current would pull them out of shape)
+				min(rain * 2.5, 0.7) * gust * (1.0 - smoothstep(0.2, 0.7, speed)), px);
 #endif
-			sl += rr.xy * ring_w;
-			rain_splash = clamp(rr.z, 0.0, 1.0) * ring_w * (1.0 - smoothstep(8.0, 18.0, rd));
+#if RAIN_LAYERS >= 4
+			rr += rain_layer(v_metric + vec2(5.1, 2.3), flow, vec2(0.829, 0.559), 0.12, 0.19,
+				smoothstep(0.35, 1.0, rain) * gust, px);
+#endif
+			// (where several meet, no steeper than water stands)
+			sl += rr * rain_w * min(1.0, 0.6 / max(length(rr), 1e-4));
 		}
 #endif
+		// (up close the rings themselves break the mirror image up)
+		rain_rough = rain_w * rain * mix(0.35, 1.0, smoothstep(0.004, 0.02, px));
 	}
 	// foam is a mat of bubbles: it loses the mirror-smooth wavelets but
 	// keeps a lumpy surface of its own
@@ -1113,15 +1148,8 @@ void fragment() {
 		if (s_sharp > 0.5) {
 			rough = 0.03;
 		}
-		// rain: the pelted surface blurs the sky it mirrors and goes a shade
-		// darker; each drop throws up a little white crown where it lands
-		if (rain_w > 0.001) {
-			rough = mix(rough, max(rough, 0.15), rain_w);
-			albedo *= 1.0 - 0.1 * rain_w;
-			emission *= 1.0 - 0.1 * rain_w;
-			albedo = mix(albedo, s_foam_color * 0.85, rain_splash * 0.8);
-			emission *= 1.0 - rain_splash * 0.8;
-		}
+		// rain: the pelted surface blurs what it mirrors
+		rough = mix(rough, max(rough, 0.28), rain_rough);
 		// a bubble mat scatters, it does not mirror: little sky in it (a
 		// glossy foam picks up the blue of the sky and reads as a cold film)
 		// (up close the bubble domes still catch small glints of the sun)

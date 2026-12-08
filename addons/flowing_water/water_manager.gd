@@ -27,25 +27,25 @@ const PRESETS := {
 		"shader_suffix": "deck", "vertex_wave_dist": 25.0, "ripple_grid": 128,
 		"ripple_steps": 1, "map_size": 192, "caustics": 1.0, "spray": 0.35,
 		"underwater_full": false, "underwater_shafts": 0, "underwater_motes": 0,
-		"rain_drops": 1400,
+		"rain_drops": 6000, "rain_splashes": 400,
 	},
 	Quality.LOW: {
 		"shader_suffix": "low", "vertex_wave_dist": 20.0, "ripple_grid": 0,
 		"ripple_steps": 0, "map_size": 192, "caustics": 0.0, "spray": 0.2,
 		"underwater_full": false, "underwater_shafts": 0, "underwater_motes": 0,
-		"rain_drops": 1000,
+		"rain_drops": 3500, "rain_splashes": 0,
 	},
 	Quality.MEDIUM: {
 		"shader_suffix": "full", "vertex_wave_dist": 40.0, "ripple_grid": 192,
 		"ripple_steps": 2, "map_size": 320, "caustics": 1.0, "spray": 0.7,
 		"underwater_full": true, "underwater_shafts": 6, "underwater_motes": 2,
-		"rain_drops": 2600,
+		"rain_drops": 12000, "rain_splashes": 900,
 	},
 	Quality.HIGH: {
 		"shader_suffix": "full", "vertex_wave_dist": 60.0, "ripple_grid": 256,
 		"ripple_steps": 2, "map_size": 320, "caustics": 1.0, "spray": 1.0,
 		"underwater_full": true, "underwater_shafts": 12, "underwater_motes": 4,
-		"rain_drops": 4000,
+		"rain_drops": 20000, "rain_splashes": 1600,
 	},
 }
 
@@ -152,30 +152,39 @@ var storm_color := Color(0.33, 0.24, 0.13):
 		storm_color = v
 		RenderingServer.global_shader_parameter_set("flowing_water_storm_color", Vector3(v.r, v.g, v.b))
 
-## Falling rain, 0 (off, the default) to 1 (a downpour): streaks of rain
-## around the camera (outside the editor), from one particle emitter with
-## `PRESETS[..]["rain_drops"]` drops at full intensity, freed at 0.
-## The drops landing on the water are `rain_ripples`, set on their own (a
-## shower seen from under a roof, rings without streaks, or the reverse).
-## Pair them with `storm_turbidity` for a storm that also muddies the rivers.
+## Falling rain, 0 (off, the default) to 1 (a downpour). Low values are a
+## drizzle of fine, slow drops; with more rain come larger, faster ones that
+## draw longer streaks, in sheets that sweep past. The preset's `rain_drops`
+## is the number drawn at 1; at 0 nothing of it exists. (Not in the editor.)
+## The drops landing on the water are `rain_ripples`, the wet ground is
+## `rain_wetness`, all set on their own. A WaterRainWeather node adds the
+## overcast light and haze that rain needs to look right.
 var rain_intensity := 0.0:
 	set(v):
 		rain_intensity = clampf(v, 0.0, 1.0)
-		_update_rain_emitter()
+		_update_rain()
 
-## Raindrops hitting the water, 0 (off, the default) to 1 (a downpour):
-## rings and splashes near the camera, scattered in drifting patches, and a
-## rougher, slightly darker surface. Independent of `rain_intensity`. Costs
-## a few instructions per pixel of water (fewer drop layers on Deck/Low,
-## none on the far LOD), and nothing at 0: one branch on a shader global.
+## Raindrops hitting the water, 0 (off, the default) to 1 (a downpour). In a
+## drizzle single rings spread wide over a smooth surface; in heavy rain the
+## water is covered in small short-lived ones, splashes stand on it and its
+## reflections blur. Independent of `rain_intensity`. At 0 it costs one
+## branch on a shader global.
 var rain_ripples := 0.0:
 	set(v):
 		rain_ripples = clampf(v, 0.0, 1.0)
 		RenderingServer.global_shader_parameter_set("flowing_water_rain", rain_ripples)
+		_update_rain()
 
-## Colour (and, in alpha, the opacity) of the falling rain streaks. Raise it
-## toward white in bright light, lower it at dusk.
-var rain_color := Color(0.72, 0.75, 0.78, 0.3):
+## How wet the rain has left the ground, 0 (dry, the default) to 1: every
+## material that uses `water_receiver.gdshaderinc` darkens and turns glossy.
+var rain_wetness := 0.0:
+	set(v):
+		rain_wetness = clampf(v, 0.0, 1.0)
+		RenderingServer.global_shader_parameter_set("flowing_water_wetness", rain_wetness)
+
+## Colour (and, in alpha, opacity) of the falling drops and splashes. They
+## are lit by the scene, so this needs no change from noon to night.
+var rain_color := Color(0.9, 0.93, 0.96, 0.3):
 	set(v):
 		rain_color = v
 		if _rain != null:
@@ -245,6 +254,7 @@ func _enter_tree() -> void:
 	RenderingServer.global_shader_parameter_set("flowing_water_storm_color",
 		Vector3(storm_color.r, storm_color.g, storm_color.b))
 	RenderingServer.global_shader_parameter_set("flowing_water_rain", rain_ripples)
+	RenderingServer.global_shader_parameter_set("flowing_water_wetness", rain_wetness)
 
 
 func _ready() -> void:
@@ -266,7 +276,7 @@ func _precompile_shaders() -> void:
 	for f in ["water_full", "water_deck", "water_low", "water_far",
 			"water_stylized", "water_stylized_low", "water_stylized_far",
 			"water_flowtex_full", "water_flowtex_deck", "water_flowtex_low", "water_flowtex_far",
-			"water_spray", "water_rain", "rock_receiver"]:
+			"water_spray", "water_rain", "water_rain_splash", "rock_receiver"]:
 		load(ADDON + "render/" + f + ".gdshader")
 
 
@@ -312,7 +322,7 @@ func _process(delta: float) -> void:
 		_update_underwater(delta)
 		if _rain != null:
 			_rain.follow(get_viewport().get_camera_3d() if get_viewport() != null else null,
-				_camera_under, get_wind(_player_pos))
+				_camera_under, get_wind(_player_pos), delta)
 		_sim_accum += delta
 		if _sim_accum >= SIM_CHECK_INTERVAL:
 			_sim_accum = 0.0
@@ -737,17 +747,18 @@ func _apply_quality() -> void:
 			body.apply_quality()
 	if _ripples != null:
 		_ripples.configure(p["ripple_grid"], p["ripple_steps"])
-	if _rain != null:
-		_rain.configure(p["rain_drops"], rain_intensity)
+	_update_rain()
 
 
-## Creates the falling-rain emitter while it rains and frees it when the
-## rain stops: at 0 nothing of it exists. (Not in the editor: the rings on
-## the water show there, the streaks would only get in the way.)
-func _update_rain_emitter() -> void:
+## Creates the rain around the camera while it rains and frees it when it
+## stops. (Not in the editor: the rings on the water show there, falling
+## drops would only get in the way.)
+func _update_rain() -> void:
 	if not is_inside_tree() or Engine.is_editor_hint():
 		return
-	if rain_intensity <= 0.001:
+	var p: Dictionary = PRESETS[quality]
+	var splashes: int = p["rain_splashes"]
+	if rain_intensity <= 0.001 and (rain_ripples <= 0.001 or splashes == 0):
 		if _rain != null:
 			_rain.queue_free()
 			_rain = null
@@ -757,7 +768,7 @@ func _update_rain_emitter() -> void:
 		_rain.name = "Rain"
 		_rain.set_color(rain_color)
 		add_child(_rain)
-	_rain.configure(PRESETS[quality]["rain_drops"], rain_intensity)
+	_rain.configure(p["rain_drops"], rain_intensity, splashes, rain_ripples)
 
 
 ## The shader file for a body, given its style variant and the distance class.
@@ -1278,6 +1289,7 @@ const SHADER_GLOBALS := {
 	"flowing_water_turbidity": ["float", 0.0],
 	"flowing_water_storm_color": ["vec3", Vector3(0.33, 0.24, 0.13)],
 	"flowing_water_rain": ["float", 0.0],
+	"flowing_water_wetness": ["float", 0.0],
 }
 
 

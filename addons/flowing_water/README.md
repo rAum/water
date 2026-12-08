@@ -273,41 +273,48 @@ together - no re-bake, no material swaps.
 
 ### Rain
 
-Two independent settings, both 0 (off) by default and 0-1 up to a downpour:
+Three settings on `WaterManager`, all 0 (off) by default and independent of
+each other, and an optional node for the light. The dial changes the kind of
+rain, not just the amount:
 
-- `WaterManager.rain_ripples`: drops landing on every water surface near
-  the camera. Each drop rings outward and fades, with a brief white crown
-  where it hits. Drops differ in size and strength, land at random places
-  and moments, and come down in drifting patches, so the rain never covers
-  the water evenly. On a river the rings ride the current. In white water
-  and on falls they are lost in the churn and are left out. A finer chop and
-  a slightly rougher, darker surface take over with distance. The rings are
-  procedural (no texture, no simulation). Cost: a few instructions per water
-  pixel and two noise reads. High and Medium use three drop layers, Deck
-  and stylized two, Low one, and the far LOD only the chop. At 0 all of it
-  is skipped by one branch on a shader global.
-- `WaterManager.rain_intensity`: streaks of falling rain around the camera,
-  from one `GPUParticles3D` (`render/water_rain.gd`) that follows the
-  camera and slants with `get_wind()`. The drops are a few millimetres
-  wide, never big transparent sprites, and fade near the camera and at the
-  edge of their 26 m box. The drop count at full intensity comes from the
-  preset (Deck 1400, Low 1000, Medium 2600, High 4000) and scales with the
-  intensity without restarting the emitter. They are hidden under water and
-  in the editor. At 0 the emitter is freed. `rain_color` sets their colour
-  and opacity.
+| | Drizzle (0.2) | Shower (0.55) | Downpour (1) |
+|---|---|---|---|
+| Falling | few fine, slow drops, short streaks | more and larger | dense, long fast streaks, in sheets |
+| On the water | a smooth surface, single rings | many rings of all sizes | crowded with small rings, splashes, blurred reflections |
+| Weather node | closed bright sky | greyer, hazy | dark, the far bank fades |
+
+- `rain_intensity`: falling rain around the camera (`render/water_rain.gd`).
+  Each drop has a size and the fall speed that goes with it. They are lit by
+  the scene, so they show against dark trees, vanish against the sky and
+  catch the light of a lamp. Wind (`get_wind()`) and your own speed slant
+  them. There is no particle simulation: a drop's place is worked out in the
+  vertex shader. `rain_color` sets tint and opacity.
+- `rain_ripples`: drops landing on the water. Rings spread at the speed of
+  real ripples, ride the current and are left out of white water and falls.
+  Too far away to draw they become a fine chop and a duller reflection.
+  Small splashes stand on the water near the camera (not on Low).
+- `rain_wetness`: soaked ground. Materials that use
+  `render/water_receiver.gdshaderinc` darken and turn glossy.
+- **`WaterRainWeather`** (a node; add one to the scene): clouds, flat light,
+  haze and wetness that follow `rain_intensity` and clear up after it. Rain
+  under a blue sky and a hard sun does not look right, so use this node or
+  do the same in your own weather system. It changes the scene's
+  Environment and sun while it rains and puts them back afterwards.
 
 ```gdscript
 WaterManager.rain_intensity = 1.0   # falling rain
 WaterManager.rain_ripples = 1.0     # drops on the water
-WaterManager.storm_turbidity = 0.6  # and the runoff muddies the rivers
+WaterManager.storm_turbidity = 0.5  # and the runoff muddies the rivers
 ```
 
-Measured on an M4 Pro at 2560x1600, with the
-pond filling the view on High: ripples +0.8 ms (21.0 -> 21.9 ms), ripples
-plus falling rain +1.4 ms. Back at 0 the frame returns to the baseline.
-With the Deck preset on the same Mac the difference was below the noise of
-the measurement. (Metal has no GPU timestamps, so these are whole-frame
-times.) Not yet measured on a Steam Deck.
+Nothing shelters from the rain: it also falls under a roof or a bridge.
+
+Cost of a downpour, measured on an M4 Pro at 2560x1600 with the pond filling
+the view (whole-frame times, as Metal has no GPU timestamps, and noisy): on
+High about 1-2 ms for the ripples and splashes and about 2 ms with falling
+rain and weather; with the Deck preset on the same Mac about 0.6 and 0.8 ms.
+Not yet measured on a Steam Deck. At 0 the rain is freed and the shader skips
+it.
 
 ### Caustics
 
@@ -492,7 +499,7 @@ override.
 | World water map | 128² | 128² | 256² | 256² |
 | Caustics (from the surface) | 1 sample | off | 2 samples | 2 samples |
 | Spray amount | 35 % | 20 % | 70 % | 100 % |
-| Rain: drop layers / falling drops | 2 / 1400 | 1 / 1000 | 3 / 2600 | 3 / 4000 |
+| Rain: ring layers / falling drops / splashes | 2 / 6000 / 400 | 1 / 3500 / – | 4 / 12000 / 900 | 4 / 20000 / 1600 |
 | Underwater | fog, 1-sample caustics, waterline | same as Deck | + shafts (6 steps), 2 particle shells, lens, bed mirror | + shafts (12 steps), 4 particle shells |
 
 Quality levels are **compiled shader variants** (`render/water_*.gdshader`

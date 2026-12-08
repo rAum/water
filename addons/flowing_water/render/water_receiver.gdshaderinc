@@ -26,6 +26,17 @@ global uniform float flowing_water_map_base;
 global uniform vec4 flowing_water_map_focus;  // xy camera xz, z fade start, w fade end (m)
 global uniform sampler2D flowing_water_noise : filter_linear_mipmap_anisotropic, repeat_enable;
 global uniform float flowing_water_caustics;
+global uniform float flowing_water_wetness;   // WaterManager.rain_wetness
+
+// What wet ground keeps of its albedo: in the wet band, and soaked by rain.
+#if CURRENT_RENDERER == RENDERER_COMPATIBILITY
+// (ALBEDO is an sRGB value there: these are the same shares of the light)
+#define WATER_WET_DARK 0.735
+#define WATER_RAIN_DARK 0.81
+#else
+#define WATER_WET_DARK 0.5
+#define WATER_RAIN_DARK 0.62
+#endif
 
 // Water surface height at a world position (on the water and on the banks
 // right beside it); returns -1e6 when there is no water nearby.
@@ -63,13 +74,25 @@ float water_surface_height(vec3 world_pos) {
 	return water_surface_height_depth(world_pos, depth);
 }
 
-// Darkens the albedo in the wet band (up to 0.3 m above the waterline) and
-// under water; returns the wetness (use it to lower your roughness).
+// Darkens ground that rain has soaked; returns how wet that leaves it. Water
+// gathers in the hollows, so some patches shine more than others.
+float water_rain_wet(vec3 world_pos, inout vec3 albedo) {
+	if (flowing_water_wetness <= 0.001) {
+		return 0.0;
+	}
+	float hollow = texture(flowing_water_noise, world_pos.xz * 0.23).b;
+	albedo *= mix(1.0, WATER_RAIN_DARK, flowing_water_wetness);
+	return flowing_water_wetness * mix(0.35, 0.9, smoothstep(0.35, 0.65, hollow));
+}
+
+// Darkens the albedo in the wet band (up to 0.3 m above the waterline), under
+// water and where rain has soaked the ground; returns the wetness (use it to
+// lower your roughness).
 float water_wet_band(vec3 world_pos, inout vec3 albedo) {
 	float depth;
 	float h = water_surface_height_depth(world_pos, depth);
 	if (h < -1e5) {
-		return 0.0;
+		return water_rain_wet(world_pos, albedo);
 	}
 	float above = world_pos.y - h;
 	float wet = 1.0 - smoothstep(0.0, 0.3, above);
@@ -78,13 +101,11 @@ float water_wet_band(vec3 world_pos, inout vec3 albedo) {
 	if (depth <= 0.02) {
 		wet *= smoothstep(-0.5, -0.1, above);
 	}
-#if CURRENT_RENDERER == RENDERER_COMPATIBILITY
-	// (ALBEDO is an sRGB value there: this is half the light)
-	albedo *= mix(1.0, 0.735, wet);
-#else
-	albedo *= mix(1.0, 0.5, wet);
-#endif
-	return wet;
+	// (what is wet already does not get darker in the rain)
+	vec3 soaked = albedo;
+	float rain_wet = water_rain_wet(world_pos, soaked);
+	albedo = mix(soaked, albedo * WATER_WET_DARK, wet);
+	return max(wet, rain_wet);
 }
 
 // Additive caustics factor below the surface. Multiply by your albedo and
