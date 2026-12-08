@@ -381,6 +381,9 @@ WaterManager.storm_color = Color(0.33, 0.24, 0.13)
 ```
 
 In a junction blend zone the queries return the weighted mix of both bodies.
+Around a waterfall they answer for the water at or below the position: in
+the air in front of the sheet or behind it that is the pool, not the water
+falling past.
 
 **Receiving the water in your materials**: include
 `render/water_receiver.gdshaderinc` in your terrain/rock shaders for
