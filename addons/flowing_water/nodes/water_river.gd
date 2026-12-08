@@ -503,6 +503,20 @@ func _rebuild_bank_decals() -> void:
 		s += 4.0
 
 
+## Adds a surface with no waterfall in it (ponds, junctions) to a mesh. Such a
+## surface carries no CUSTOM0 (the flight data of falls), which the shader
+## reads as zeros; but OpenGL reads a missing attribute as (0, 0, 0, 1), a fall
+## landing everywhere, so the Compatibility renderer gets real zeros.
+static func add_still_surface(mesh: ArrayMesh, arrays: Array) -> void:
+	var format := 0
+	if RenderingServer.get_current_rendering_method() == "gl_compatibility":
+		var flight := PackedFloat32Array()
+		flight.resize((arrays[Mesh.ARRAY_VERTEX] as PackedVector3Array).size() * 4)
+		arrays[Mesh.ARRAY_CUSTOM0] = flight
+		format = Mesh.ARRAY_CUSTOM_RGBA_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays, [], {}, format)
+
+
 func _build_chunk(row_s: PackedFloat32Array, first: int, last: int) -> void:
 	var ax := cells_across + 1
 	var rows := last - first + 1

@@ -445,7 +445,7 @@ func _build_extension() -> void:
 	arrays[Mesh.ARRAY_COLOR] = col
 	arrays[Mesh.ARRAY_INDEX] = idx
 	var mesh := ArrayMesh.new()
-	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	WaterRiver.add_still_surface(mesh, arrays)
 	_extension = MeshInstance3D.new()
 	_extension.mesh = mesh
 	_extension.material_override = river.surface_material()

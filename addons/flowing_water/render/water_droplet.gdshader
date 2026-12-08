@@ -8,6 +8,8 @@
 shader_type spatial;
 render_mode unshaded, blend_mix, cull_disabled, depth_draw_never, shadows_disabled;
 
+#include "water_compat.gdshaderinc"
+
 uniform sampler2D depth_tex : hint_depth_texture, filter_nearest, repeat_disable;
 
 varying float v_seed;
@@ -27,10 +29,10 @@ void fragment() {
 	float a = across * head * tail * beads;
 	// fade where it meets rock or the pool
 	float d_raw = texture(depth_tex, SCREEN_UV).x;
-	vec4 vp = INV_PROJECTION_MATRIX * vec4(SCREEN_UV * 2.0 - 1.0, d_raw, 1.0);
+	vec4 vp = INV_PROJECTION_MATRIX * vec4(SCREEN_UV * 2.0 - 1.0, DEPTH_TO_NDC(d_raw), 1.0);
 	float gap = -vp.z / vp.w + VERTEX.z;
 	a *= smoothstep(0.0, 0.1, gap);
 	// (red is the drop's opacity, not a colour: see water_spray.gdshader)
-	ALBEDO = vec3(0.93, COLOR.gb);
+	ALBEDO = LINEAR_TO_OUT(vec3(0.93, COLOR.gb));
 	ALPHA = clamp(a * COLOR.a, 0.0, 1.0);
 }

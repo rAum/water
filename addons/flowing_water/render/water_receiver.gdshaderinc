@@ -78,7 +78,12 @@ float water_wet_band(vec3 world_pos, inout vec3 albedo) {
 	if (depth <= 0.02) {
 		wet *= smoothstep(-0.5, -0.1, above);
 	}
+#if CURRENT_RENDERER == RENDERER_COMPATIBILITY
+	// (ALBEDO is an sRGB value there: this is half the light)
+	albedo *= mix(1.0, 0.735, wet);
+#else
 	albedo *= mix(1.0, 0.5, wet);
+#endif
 	return wet;
 }
 

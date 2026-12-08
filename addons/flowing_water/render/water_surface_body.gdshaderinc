@@ -30,6 +30,7 @@
 //             plunge: 1 where the fall lands, fading downstream)
 
 #include "water_common.gdshaderinc"
+#include "water_compat.gdshaderinc"
 
 // Every animation of the surface runs on the manager's clock, not on the
 // engine's TIME: the CPU then knows exactly which wave is under the camera
@@ -137,7 +138,7 @@ vec4 water_ssr(vec3 view_pos, vec3 view_normal, vec3 geo_normal, mat4 proj, mat4
 		p = q;
 		step_len *= 1.32;
 		float raw = texture(depth_tex, uv).x;
-		vec4 sp = inv_proj * vec4(uv * 2.0 - 1.0, raw, 1.0);
+		vec4 sp = inv_proj * vec4(uv * 2.0 - 1.0, DEPTH_TO_NDC(raw), 1.0);
 		float scene_z = -sp.z / sp.w;
 		float ray_z = -p.z;
 		if (ray_z > scene_z && refines < 3) {
@@ -151,7 +152,7 @@ vec4 water_ssr(vec3 view_pos, vec3 view_normal, vec3 geo_normal, mat4 proj, mat4
 				vec3 mid = (lo + hi) * 0.5;
 				vec4 mc = proj * vec4(mid, 1.0);
 				vec2 muv = mc.xy / mc.w * 0.5 + 0.5;
-				vec4 ms = inv_proj * vec4(muv * 2.0 - 1.0, texture(depth_tex, muv).x, 1.0);
+				vec4 ms = inv_proj * vec4(muv * 2.0 - 1.0, DEPTH_TO_NDC(texture(depth_tex, muv).x), 1.0);
 				if (-mid.z > -ms.z / ms.w) {
 					hi = mid;
 				} else {
@@ -165,13 +166,13 @@ vec4 water_ssr(vec3 view_pos, vec3 view_normal, vec3 geo_normal, mat4 proj, mat4
 			// behind it (the depth jumps at the silhouette). Those used to
 			// count as hits (the tolerance grew with the step, to metres)
 			// and painted grey blobs of the rock where the sky belongs.
-			vec4 hs = inv_proj * vec4(uv * 2.0 - 1.0, texture(depth_tex, uv).x, 1.0);
+			vec4 hs = inv_proj * vec4(uv * 2.0 - 1.0, DEPTH_TO_NDC(texture(depth_tex, uv).x), 1.0);
 			float behind = -hi.z - (-hs.z / hs.w);
 			float tol = length(hi - lo) * 2.0 + 0.15 + 0.01 * -hi.z;
 			float solid = 1.0 - smoothstep(tol, tol * 2.0, behind);
 			if (solid > 0.0) {
 				vec2 e = smoothstep(vec2(0.0), vec2(0.08), uv) * (1.0 - smoothstep(vec2(0.92), vec2(1.0), uv));
-				return vec4(textureLod(screen_tex, uv, 0.0).rgb, e.x * e.y * solid);
+				return vec4(SCREEN_TO_LINEAR(textureLod(screen_tex, uv, 0.0).rgb), e.x * e.y * solid);
 			}
 		}
 	}
@@ -196,7 +197,7 @@ vec4 water_mirror_below(vec3 view_pos, vec3 view_normal, mat4 proj, mat4 inv_pro
 		if (uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0) {
 			break;
 		}
-		vec4 sp = inv_proj * vec4(uv * 2.0 - 1.0, texture(depth_tex, uv).x, 1.0);
+		vec4 sp = inv_proj * vec4(uv * 2.0 - 1.0, DEPTH_TO_NDC(texture(depth_tex, uv).x), 1.0);
 		float scene_z = -sp.z / sp.w;
 		if (-p.z > scene_z) {
 			if (-p.z > scene_z + step_len * 2.0 + 0.3) {
@@ -208,7 +209,7 @@ vec4 water_mirror_below(vec3 view_pos, vec3 view_normal, mat4 proj, mat4 inv_pro
 				vec3 m = (a + b) * 0.5;
 				vec4 mc = proj * vec4(m, 1.0);
 				vec2 muv = mc.xy / mc.w * 0.5 + 0.5;
-				vec4 ms = inv_proj * vec4(muv * 2.0 - 1.0, texture(depth_tex, muv).x, 1.0);
+				vec4 ms = inv_proj * vec4(muv * 2.0 - 1.0, DEPTH_TO_NDC(texture(depth_tex, muv).x), 1.0);
 				if (-m.z > -ms.z / ms.w) {
 					b = m;
 				} else {
@@ -218,7 +219,7 @@ vec4 water_mirror_below(vec3 view_pos, vec3 view_normal, mat4 proj, mat4 inv_pro
 			vec4 bc = proj * vec4(b, 1.0);
 			vec2 buv = bc.xy / bc.w * 0.5 + 0.5;
 			vec2 e = smoothstep(vec2(0.0), vec2(0.06), buv) * (1.0 - smoothstep(vec2(0.94), vec2(1.0), buv));
-			return vec4(textureLod(screen_tex, buv, 1.5).rgb, e.x * e.y);
+			return vec4(SCREEN_TO_LINEAR(textureLod(screen_tex, buv, 1.5).rgb), e.x * e.y);
 		}
 		step_len *= 1.2;
 	}
@@ -750,7 +751,7 @@ void fragment() {
 	float frag_depth_lin = -VERTEX.z;
 #ifdef USE_DEPTH_BUFFER
 	float d_raw = texture(depth_tex, SCREEN_UV).x;
-	vec3 ndc = vec3(SCREEN_UV * 2.0 - 1.0, d_raw);
+	vec3 ndc = vec3(SCREEN_UV * 2.0 - 1.0, DEPTH_TO_NDC(d_raw));
 	vec4 vpos = INV_PROJECTION_MATRIX * vec4(ndc, 1.0);
 	float scene_depth_lin = -vpos.z / vpos.w;
 	float thick_view = scene_depth_lin - frag_depth_lin;
@@ -839,7 +840,7 @@ void fragment() {
 	// if the refracted sample is in front of the water, an object above the
 	// surface would smear into it: fall back to the straight sample
 	float rd_raw = texture(depth_tex, ruv).x;
-	vec4 rpos = INV_PROJECTION_MATRIX * vec4(ruv * 2.0 - 1.0, rd_raw, 1.0);
+	vec4 rpos = INV_PROJECTION_MATRIX * vec4(ruv * 2.0 - 1.0, DEPTH_TO_NDC(rd_raw), 1.0);
 	float r_depth_lin = -rpos.z / rpos.w;
 	if (r_depth_lin < frag_depth_lin - 0.02) {
 		ruv = SCREEN_UV;
@@ -848,7 +849,7 @@ void fragment() {
 #endif
 	// turbid water blurs what is behind it: read a lower mip
 	float blur_lod = clamp((1.0 - t_sed) * 5.0 + thickness * (1.0 - s_clarity) * 2.0 + aer * 2.5, 0.0, 5.0);
-	vec3 scene_refr = textureLod(screen_tex, ruv, blur_lod).rgb;
+	vec3 scene_refr = SCREEN_TO_LINEAR(textureLod(screen_tex, ruv, blur_lod).rgb);
 #else
 	vec3 scene_refr = s_scatter;
 #endif
@@ -866,7 +867,7 @@ void fragment() {
 		ALBEDO = vec3(0.0);
 		ROUGHNESS = 1.0;
 		SPECULAR = 0.0;
-		EMISSION = dbg;
+		EMISSION = LINEAR_TO_OUT(dbg);
 		ALPHA = edge > 0.02 ? 1.0 : 0.0;
 		NORMAL = (VIEW_MATRIX * vec4(v_norm0, 0.0)).xyz;
 	} else {
@@ -1155,13 +1156,13 @@ void fragment() {
 			spec = 0.0;
 			rough = 1.0;
 		}
-		ALBEDO = albedo;
+		ALBEDO = LINEAR_TO_OUT(albedo);
 		ROUGHNESS = rough;
 		SPECULAR = spec;
 		// real alpha for the shore edge and junction fades: whatever is
 		// drawn beneath (the pond under a river extension) shows through -
 		// the screen texture only holds the opaque pass
-		EMISSION = emission;
+		EMISSION = LINEAR_TO_OUT(emission);
 		// (the sides of a falling sheet are faded by the mesh, through v_fade,
 		// where the baked sheet runs out; fall_cover frays them)
 		float in_air = smoothstep(0.0, 0.06, v_fall_t);
@@ -1193,7 +1194,7 @@ void fragment() {
 			vec3 n_geo = normalize((VIEW_MATRIX * vec4(v_norm0, 0.0)).xyz);
 		vec4 hit = water_ssr(VERTEX, n_ssr, n_geo, PROJECTION_MATRIX, INV_PROJECTION_MATRIX);
 			float k = hit.a * mirror;
-			EMISSION += hit.rgb * fresnel * k;
+			EMISSION = LINEAR_TO_OUT(emission + hit.rgb * fresnel * k);
 			// where the mirror image is, the sky is not
 			SPECULAR *= 1.0 - k * 0.85;
 		}

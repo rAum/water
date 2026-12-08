@@ -1251,7 +1251,8 @@ func _set_env_fog(style: WaterStyle, on: bool) -> void:
 			clarity = clarity * (1.0 - turb)
 			density = style.underwater_fog_density
 		env.fog_enabled = true
-		env.fog_light_color = scatter
+		# (the style's colours are linear light, an environment's are sRGB)
+		env.fog_light_color = scatter.linear_to_srgb()
 		env.fog_density = lerpf(0.35, 0.05, clarity) * density
 		env.fog_sky_affect = 1.0
 	elif not _env_fog_backup.is_empty() and _env_fog_env == env:

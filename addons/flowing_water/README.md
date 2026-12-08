@@ -580,11 +580,32 @@ WaterManager.stream_distance = 400.0 # flow data streams beyond (default 0 = off
 The meshes and textures of every body stay in memory while its node is in
 the tree: load and unload whole bodies with your own world streaming.
 
-**Renderers**: developed and tested with Forward+ on macOS (Metal). The
-Mobile renderer uses the same shaders and Compatibility has these
-fallbacks, but neither has been tested yet: player ripples **off** (one warning — it has no
-compute shaders; see "Changes from the plan"), bake pressure solve on the
-CPU, underwater as environment fog, thickness from the baked depth.
+### Renderer support
+
+Developed and tested with Forward+ on macOS (Metal). Mobile uses the same
+shaders and draws the author's demo scene without errors. Compatibility (OpenGL) was tested
+on macOS only, with that demo and a waterfall scene:
+
+| On Compatibility | |
+|---|---|
+| Works | every quality preset and style with the same shader variants: flow, foam, waves, refraction, depth colour, caustics, screen-space reflections, waterfalls with spray and mist, rain, wet banks, floaters and queries |
+| Off | player ripples (they need compute shaders; one warning at startup) |
+| Simpler | under water: environment fog instead of the underwater pass (no shafts, particles, lens or waterline); the bake's pressure solve runs on the CPU |
+| Looks different | the scene is brighter and mist is fainter: the renderer has no SSAO and blends in sRGB |
+
+Performance there has not been measured.
+
+If you write your own materials for Compatibility:
+
+- OpenGL guarantees only 16 textures per shader, and the engine takes up to
+  six for sky, shadows, two reflection probes and area lights (lightmaps
+  take two more). `water_receiver.gdshaderinc` adds two.
+- On GPUs with exactly 16 units a texture in use must not be the 8th, 9th,
+  14th or 15th one declared, where the engine puts probes, shadows and sky:
+  the mesh then silently disappears.
+- `ALBEDO` and `EMISSION` are sRGB values there.
+- A `MultiMesh` with custom data but without colours gets a garbage vertex
+  `COLOR` (Godot 4.7).
 
 **Benchmark**: measured by flying a fixed path through the author's demo
 scene (stream, waterfall, pond, outlet) at all four presets, twice each
