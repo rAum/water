@@ -380,8 +380,13 @@ signal exited_water()
 signal swept_away()                 # push exceeded `sweep_threshold`
 ```
 
-It injects ripples while moving through water and a ring + splash on entry.
-Standing in a waterfall parts the falling sheet around the character.
+Moving through the water (or standing in a current) it pushes a wake: a
+bow wave ahead, a trough behind and, above a walking pace, foam that drifts
+off with the current. Jumping in throws up a crown of drops and spray;
+running through shallow water kicks up drops at every stride. Scale each
+with `wake_strength`, `foam_strength` and `splash_strength`. Standing in a
+waterfall parts the falling sheet around the character. (Ripples, wake foam
+and splashes need Forward+ or Mobile.)
 
 **WaterFloater** (child of a RigidBody3D): 4–8 sample points
 (auto-generated from the collision shape, or your own `Marker3D` children),
@@ -397,7 +402,9 @@ WaterManager.drawn_height(pos) # the surface as drawn this frame, waves included
 WaterManager.get_flow(pos)     # Vector3, m/s
 WaterManager.get_depth(pos)
 WaterManager.get_body(pos)
-WaterManager.add_ripple(pos, strength, radius)
+WaterManager.add_ripple(pos, strength, radius, foam)
+WaterManager.add_wake(pos, rel_vel, radius, amount, dt)   # every frame, for your own bodies
+WaterManager.add_splash(pos, vel, strength, radius)        # drops + spray
 WaterManager.storm_turbidity = 0.6   # rain: every river turns muddy
 WaterManager.rain_intensity = 1.0    # falling rain around the camera
 WaterManager.rain_ripples = 1.0      # raindrops ringing the water

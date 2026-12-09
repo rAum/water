@@ -535,6 +535,8 @@ void fragment() {
 	// thresholded, so a patch thins and breaks up bubble by bubble and a
 	// dense mat keeps darker pores between them. Its mipmaps average it out
 	// with distance, and past ~20 m it is not read at all.
+	// foam churned up by bodies moving through the water (ripple simulation)
+	float rip_foam = ripple_foam(v_world.xz);
 	float foam_soft = s_foam_soft;
 	float bub_w = 0.0;
 #if defined(FOAM_BUBBLES) && !defined(STYLIZED)
@@ -549,7 +551,8 @@ void fragment() {
 	// a pond's shore and drifting inflow foam, a river running into still water)
 	bool can_foam = mask > 0.03 || v_plunge > 0.001
 		|| (lake && (baked_depth < 0.3 || speed > 0.03))
-		|| (fade_out_len_m > 0.001 && v_metric.y > fade_out_start_m - 7.0);
+		|| (fade_out_len_m > 0.001 && v_metric.y > fade_out_start_m - 7.0)
+		|| rip_foam > 0.02;
 	bub_w *= float(can_foam);
 	// fast water: the foam is torn into streaks and blurred by its own
 	// speed, single bubbles do not read - leave it to the streaky lace
@@ -626,6 +629,18 @@ void fragment() {
 	float foam = FOAM_COVER(pattern, cover) * step(0.001, cover);
 	// no painted line along the banks: foam needs a little water under it
 	foam *= smoothstep(0.03, 0.14, baked_depth);
+	// --- a wake: white water churned up by a wading body or a shoved log.
+	// Dense right behind it, it drifts off with the current and breaks up
+	// into lace as the simulation thins it out.
+	// It is never a solid sheet: a wake is a few torn streaks and a fizz of
+	// bubbles, mostly see-through, that closes up only right at the body.
+	if (rip_foam > 0.005) {
+		float wake_cover = clamp(pow(rip_foam, 1.4) * 0.9, 0.0, 0.6);
+		float wake_lace = clamp((pattern - 0.5) * 2.4 + 0.5, 0.0, 1.0);
+		foam = max(foam, FOAM_COVER(wake_lace, wake_cover) * smoothstep(0.02, 0.08, baked_depth));
+		cover = max(cover, wake_cover * 0.7);
+		aer = max(aer, rip_foam * 0.6);
+	}
 	// --- still water: foam lapping at the shore, foam carried in by a river ---
 	if (lake) {
 		// small waves run up the shore and leave a fringe of lace at the

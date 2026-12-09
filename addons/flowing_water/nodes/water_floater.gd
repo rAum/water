@@ -39,7 +39,7 @@ var _body: RigidBody3D
 var _points: Array[Vector3] = []
 var _was_in_water := false
 var _entry_speed := 0.0
-var _sleep_check := 0.0
+var _wake_radius := 0.4   # how wide a wake it pushes
 var _low_rate_accum := 0.0
 var _auto_draft := 0.06
 var _stuck_time := 0.0
@@ -164,6 +164,7 @@ func _collect_points() -> void:
 	var ext := aabb.size * 0.5
 	var c := aabb.get_center()
 	_auto_draft = clampf(minf(ext.y, minf(ext.x, ext.z)) * 0.55, 0.03, 0.6)
+	_wake_radius = clampf(minf(ext.x, ext.z) * 1.5, 0.25, 0.8)
 	var y := c.y - ext.y * 0.4
 	var long_x := ext.x > ext.z * 1.6
 	var long_z := ext.z > ext.x * 1.6
@@ -293,17 +294,20 @@ func _physics_process(delta: float) -> void:
 		var speed: float = _body.linear_velocity.length()
 		entered_water.emit(speed)
 		if inject_ripples:
-			mgr.add_ripple(_body.global_position, clampf(0.015 + speed * 0.015, 0.015, 0.1), 0.5)
+			mgr.add_ripple(_body.global_position, clampf(0.015 + speed * 0.015, 0.015, 0.1), 0.5,
+				clampf(speed * 0.12, 0.0, 0.8))
+			if speed > 2.0:
+				mgr.add_splash(_body.global_position, _body.linear_velocity,
+					clampf((speed - 1.5) / 6.0, 0.1, 1.2), _wake_radius)
 	elif not any_submerged and _was_in_water:
 		exited_water.emit()
 	_was_in_water = any_submerged
 
-	# moving floaters leave ripples
-	if inject_ripples and any_submerged and _body.linear_velocity.length() > 0.4:
-		_sleep_check += delta
-		if _sleep_check > 0.12:
-			_sleep_check = 0.0
-			mgr.add_ripple(_body.global_position, 0.012, 0.35)
+	# a floater moving through the water (not drifting with it) pushes a
+	# wake: a shoved log, a log stuck on a rock with the current piling up
+	if inject_ripples and any_submerged and wet > 0:
+		var rel_w := _body.linear_velocity - mean_flow
+		mgr.add_wake(_body.global_position, rel_w, _wake_radius, 0.8, delta, 0.6)
 
 
 func _was_in_water_recently() -> bool:

@@ -21,6 +21,13 @@ extends Node3D
 @export var height := 1.8
 ## Radius used for ripple injection.
 @export var radius := 0.35
+## Strength of the wake (bow wave ahead, trough behind) the body pushes
+## through the water as it moves, or as the current flows past it.
+@export_range(0.0, 3.0, 0.05) var wake_strength := 1.0
+## How much white water the body churns up moving fast through the water.
+@export_range(0.0, 3.0, 0.05) var foam_strength := 1.0
+## How big the splashes are: jumping in, and running through shallow water.
+@export_range(0.0, 3.0, 0.05) var splash_strength := 1.0
 ## get_push() scale: push is proportional to depth x speed^2.
 @export var push_scale := 1.0
 ## When the push force magnitude exceeds this, swept_away is emitted.
@@ -40,6 +47,8 @@ var _ripple_accum := 0.0
 var _push := Vector3.ZERO
 var _swept := false
 var _low_rate_accum := 0.0
+var _vel := Vector3.ZERO
+var _surface_y := 0.0
 
 
 func get_push() -> Vector3:
@@ -92,6 +101,8 @@ func _physics_process(delta: float) -> void:
 	var speed: float = q.flow.length()
 	var immersion: float = minf(q.height - feet.y, q.depth)
 	_push = q.flow * speed * immersion * push_scale
+	_vel = vel
+	_surface_y = q.height
 	_set_in_water(true, vel.length())
 
 	if _push.length() > sweep_threshold and not _swept:
@@ -100,20 +111,26 @@ func _physics_process(delta: float) -> void:
 	elif _push.length() < sweep_threshold * 0.6:
 		_swept = false
 
-	# ripples along the movement
+	# The wake: the body moves water aside continuously, relative to the
+	# current, so wading upstream heaps water at the shins and standing in a
+	# stream leaves a V downstream. Deeper in the water, a bigger wake.
 	var planar := Vector3(vel.x, 0.0, vel.z)
+	var rel := planar - Vector3(q.flow.x, 0.0, q.flow.z)
+	var wet := clampf(immersion / 0.5, 0.3, 1.4)
+	mgr.add_wake(feet, rel, radius, wet * wake_strength, delta, foam_strength)
+	# and every stride a leg breaks the surface: a small ring and a little foam
 	if planar.length() > 0.4:
 		_ripple_accum += delta * planar.length()
-		if _ripple_accum > 0.35:
+		if _ripple_accum > 0.45:
 			_ripple_accum = 0.0
-			mgr.add_ripple(feet, 0.015 + minf(planar.length() * 0.008, 0.025), radius)
-	else:
-		# standing still in a current still disturbs the surface a little
-		if speed > 0.8:
-			_ripple_accum += delta
-			if _ripple_accum > 0.25:
-				_ripple_accum = 0.0
-				mgr.add_ripple(feet, 0.012, radius * 0.8)
+			var fs := minf(planar.length() * 0.012, 0.03) * wake_strength
+			mgr.add_ripple(feet, 0.012 * wake_strength + fs, radius * 0.8,
+				clampf((planar.length() - 1.2) * 0.25, 0.0, 0.5) * foam_strength)
+			# running: each stride kicks up a spray of drops (only while the
+			# legs break the surface, not when wading chest-deep)
+			if planar.length() > 2.2 and submerged_ratio < 0.6:
+				mgr.add_splash(Vector3(feet.x, q.height, feet.z), vel,
+					clampf((planar.length() - 2.0) * 0.12, 0.08, 0.4) * splash_strength, radius * 0.7)
 
 
 func _set_in_water(now: bool, speed: float) -> void:
@@ -122,8 +139,13 @@ func _set_in_water(now: bool, speed: float) -> void:
 		entered_water.emit(speed)
 		var mgr := get_tree().root.get_node_or_null("WaterManager")
 		if mgr != null and speed > 1.0:
-			# entry ring and splash
-			mgr.add_ripple(global_position, clampf(speed * 0.02, 0.02, 0.1), radius * 2.0)
+			# entry ring and a burst of white water
+			mgr.add_ripple(global_position, clampf(speed * 0.025, 0.02, 0.12) * wake_strength,
+				radius * 2.0, clampf(speed * 0.15, 0.1, 0.9) * foam_strength)
+		if mgr != null and speed > 1.5:
+			var p := global_position
+			mgr.add_splash(Vector3(p.x, _surface_y, p.z), _vel,
+				clampf((speed - 1.5) / 5.0, 0.15, 1.3) * splash_strength, radius * 1.2)
 	elif not now and _was_in_water:
 		exited_water.emit()
 	_was_in_water = now
