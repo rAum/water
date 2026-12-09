@@ -570,12 +570,14 @@ void fragment() {
 	// --- a wake: white water churned up by a wading body or a shoved log.
 	// Dense right behind it, it drifts off with the current and breaks up
 	// into lace as the simulation thins it out.
+	// It is never a solid sheet: a wake is a few torn streaks and a fizz of
+	// bubbles, mostly see-through, that closes up only right at the body.
 	if (rip_foam > 0.005) {
-		float wake_cover = clamp(rip_foam * 1.3, 0.0, 0.92);
-		float wake_lace = clamp((pattern - 0.5) * 1.6 + 0.5, 0.0, 1.0);
+		float wake_cover = clamp(pow(rip_foam, 1.4) * 0.9, 0.0, 0.6);
+		float wake_lace = clamp((pattern - 0.5) * 2.4 + 0.5, 0.0, 1.0);
 		foam = max(foam, FOAM_COVER(wake_lace, wake_cover) * smoothstep(0.02, 0.08, baked_depth));
-		cover = max(cover, wake_cover);
-		aer = max(aer, rip_foam);
+		cover = max(cover, wake_cover * 0.7);
+		aer = max(aer, rip_foam * 0.6);
 	}
 	// --- still water: foam lapping at the shore, foam carried in by a river ---
 	if (lake) {

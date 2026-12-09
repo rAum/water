@@ -155,7 +155,7 @@ static func _soft_circle() -> Texture2D:
 	return _soft_tex
 
 
-func _make_draw_mesh(kind: float) -> QuadMesh:
+static func _make_draw_mesh(kind: float) -> QuadMesh:
 	var quad := QuadMesh.new()
 	quad.size = Vector2.ONE
 	if kind > 1.5 and kind < 2.5:

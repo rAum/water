@@ -25,7 +25,7 @@ const MAX_INJECTIONS := 64
 ## speed through the water, per second.
 const WAKE_RATE := 0.16
 ## Foam churned up per second at full speed through the water.
-const WAKE_FOAM_RATE := 1.2
+const WAKE_FOAM_RATE := 0.55
 
 var focus_position := Vector3.ZERO
 
@@ -96,7 +96,7 @@ func add_wake(pos: Vector3, rel_vel: Vector3, radius: float, amount: float, dt: 
 	var off := dir * radius * 0.9
 	var r := radius * 1.15
 	_inject(pos.x + off.x, pos.z + off.y, r, -a, 0.0, 1.0)
-	var foam := WAKE_FOAM_RATE * smoothstep(0.5, 2.5, speed) * amount * foam_scale * dt
+	var foam := WAKE_FOAM_RATE * smoothstep(0.9, 3.5, speed) * amount * foam_scale * dt
 	_inject(pos.x - off.x, pos.z - off.y, r, a, foam, 1.0)
 
 

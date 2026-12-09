@@ -26,6 +26,8 @@ extends Node3D
 @export_range(0.0, 3.0, 0.05) var wake_strength := 1.0
 ## How much white water the body churns up moving fast through the water.
 @export_range(0.0, 3.0, 0.05) var foam_strength := 1.0
+## How big the splashes are: jumping in, and running through shallow water.
+@export_range(0.0, 3.0, 0.05) var splash_strength := 1.0
 ## get_push() scale: push is proportional to depth x speed^2.
 @export var push_scale := 1.0
 ## When the push force magnitude exceeds this, swept_away is emitted.
@@ -45,6 +47,8 @@ var _ripple_accum := 0.0
 var _push := Vector3.ZERO
 var _swept := false
 var _low_rate_accum := 0.0
+var _vel := Vector3.ZERO
+var _surface_y := 0.0
 
 
 func get_push() -> Vector3:
@@ -97,6 +101,8 @@ func _physics_process(delta: float) -> void:
 	var speed: float = q.flow.length()
 	var immersion: float = minf(q.height - feet.y, q.depth)
 	_push = q.flow * speed * immersion * push_scale
+	_vel = vel
+	_surface_y = q.height
 	_set_in_water(true, vel.length())
 
 	if _push.length() > sweep_threshold and not _swept:
@@ -120,6 +126,11 @@ func _physics_process(delta: float) -> void:
 			var fs := minf(planar.length() * 0.012, 0.03) * wake_strength
 			mgr.add_ripple(feet, 0.012 * wake_strength + fs, radius * 0.8,
 				clampf((planar.length() - 1.2) * 0.25, 0.0, 0.5) * foam_strength)
+			# running: each stride kicks up a spray of drops (only while the
+			# legs break the surface, not when wading chest-deep)
+			if planar.length() > 2.2 and submerged_ratio < 0.6:
+				mgr.add_splash(Vector3(feet.x, q.height, feet.z), vel,
+					clampf((planar.length() - 2.0) * 0.12, 0.08, 0.4) * splash_strength, radius * 0.7)
 
 
 func _set_in_water(now: bool, speed: float) -> void:
@@ -131,6 +142,10 @@ func _set_in_water(now: bool, speed: float) -> void:
 			# entry ring and a burst of white water
 			mgr.add_ripple(global_position, clampf(speed * 0.025, 0.02, 0.12) * wake_strength,
 				radius * 2.0, clampf(speed * 0.15, 0.1, 0.9) * foam_strength)
+		if mgr != null and speed > 1.5:
+			var p := global_position
+			mgr.add_splash(Vector3(p.x, _surface_y, p.z), _vel,
+				clampf((speed - 1.5) / 5.0, 0.15, 1.3) * splash_strength, radius * 1.2)
 	elif not now and _was_in_water:
 		exited_water.emit()
 	_was_in_water = now

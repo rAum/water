@@ -296,6 +296,9 @@ func _physics_process(delta: float) -> void:
 		if inject_ripples:
 			mgr.add_ripple(_body.global_position, clampf(0.015 + speed * 0.015, 0.015, 0.1), 0.5,
 				clampf(speed * 0.12, 0.0, 0.8))
+			if speed > 2.0:
+				mgr.add_splash(_body.global_position, _body.linear_velocity,
+					clampf((speed - 1.5) / 6.0, 0.1, 1.2), _wake_radius)
 	elif not any_submerged and _was_in_water:
 		exited_water.emit()
 	_was_in_water = any_submerged

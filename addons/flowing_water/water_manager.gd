@@ -202,6 +202,7 @@ var _bodies: Array[Node3D] = []
 var _rain: WaterRain
 var _junctions: Array[Node3D] = []
 var _ripples: RippleSim
+var _splash: WaterSplash
 var _player_pos := Vector3.ZERO
 var _has_focus_pos := false
 
@@ -276,7 +277,7 @@ func _precompile_shaders() -> void:
 	for f in ["water_full", "water_deck", "water_low", "water_far",
 			"water_stylized", "water_stylized_low", "water_stylized_far",
 			"water_flowtex_full", "water_flowtex_deck", "water_flowtex_low", "water_flowtex_far",
-			"water_spray", "water_rain", "water_rain_splash", "rock_receiver"]:
+			"water_spray", "water_splash", "water_rain", "water_rain_splash", "rock_receiver"]:
 		load(ADDON + "render/" + f + ".gdshader")
 
 
@@ -737,6 +738,23 @@ func add_wake(pos: Vector3, rel_vel: Vector3, radius: float, amount: float, dt: 
 		foam_scale: float = 1.0) -> void:
 	if _ripples != null:
 		_ripples.add_wake(pos, rel_vel, radius, amount, dt, foam_scale)
+
+
+## Splash particles: a crown of drops (and, for a hard hit, puffs of
+## spray) at `pos` on the water surface. `vel`: the velocity of what hit
+## the water; `strength` about 0-1.5 (0.1 a running stride, 0.5 jumping in,
+## 1+ a hard fall); `radius`: the size of what hit it. Scaled by the quality
+## preset's spray amount. Not on the Compatibility renderer.
+func add_splash(pos: Vector3, vel: Vector3, strength: float, radius: float = 0.35) -> void:
+	if Engine.is_editor_hint():
+		return
+	if _splash == null:
+		if not WaterSplash.is_supported():
+			return
+		_splash = WaterSplash.new()
+		_splash.name = "Splash"
+		add_child(_splash)
+	_splash.splash(pos, vel, strength, radius, spray_amount())
 
 
 # -------------------------------------------------------------------- quality --
