@@ -45,17 +45,20 @@ func _run() -> void:
 		var lo := 0.0
 		var hi := 0.0
 		var lo_near := 0.0
-		for k in range(0, bytes.size(), 4):
+		var foam_max := 0.0
+		# RGBA16F texels: height, previous height, foam, unused
+		for k in range(0, bytes.size(), 8):
 			var h := bytes.decode_half(k)
+			foam_max = maxf(foam_max, bytes.decode_half(k + 4))
 			lo = minf(lo, h)
 			hi = maxf(hi, h)
-			var cell := k / 4
+			var cell := k / 8
 			var wx := rect.x + (float(cell % n) + 0.5) * rect.z / float(n)
 			var wz := rect.y + (float(cell / n) + 0.5) * rect.z / float(n)
 			if Vector2(wx - p.global_position.x, wz - p.global_position.z).length() < 2.5:
 				lo_near = minf(lo_near, h)
 		var q = mgr.query(p.global_position)
-		print("leg %d: ripple min %.3f max %.3f, within 2.5 m of the player %.3f; water depth there %.2f" % [leg, lo, hi, lo_near, q.depth])
+		print("leg %d: ripple min %.3f max %.3f, within 2.5 m of the player %.3f; water depth there %.2f; foam max %.2f" % [leg, lo, hi, lo_near, q.depth, foam_max])
 		worst = minf(worst, lo_near)
 	print("deepest trough at the player %.3f m" % worst)
 	get_tree().quit()

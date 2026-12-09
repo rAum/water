@@ -405,3 +405,21 @@ vec3 ripple_sample(vec2 world_xz) {
 	return vec3(h, (hx - h) / texel_m, (hz - h) / texel_m) * fade;
 #endif
 }
+
+// Foam (0-1) churned up by bodies moving through the water, from the same
+// simulation (its b channel); zero outside the grid.
+float ripple_foam(vec2 world_xz) {
+#if CURRENT_RENDERER == RENDERER_COMPATIBILITY
+	return 0.0;
+#else
+	if (flowing_water_ripple_rect.w < 0.5) {
+		return 0.0;
+	}
+	vec2 uv = (world_xz - flowing_water_ripple_rect.xy) / flowing_water_ripple_rect.z;
+	if (uv.x <= 0.01 || uv.y <= 0.01 || uv.x >= 0.99 || uv.y >= 0.99) {
+		return 0.0;
+	}
+	float border = min(min(uv.x, 1.0 - uv.x), min(uv.y, 1.0 - uv.y));
+	return textureLod(flowing_water_ripple, uv, 0.0).b * smoothstep(0.01, 0.1, border);
+#endif
+}

@@ -5,8 +5,9 @@
 class_name RippleSim
 extends Node
 ## Player-centred ripple simulation: a wave equation stepped by a compute
-## shader on the main RenderingDevice, ping-ponged between two RG16F textures
-## and published to shaders as the `flowing_water_ripple` global.
+## shader on the main RenderingDevice, ping-ponged between two RGBA16F
+## textures (height, previous height, foam) and published to shaders as the
+## `flowing_water_ripple` global.
 ##
 ## On the Compatibility renderer there is no RenderingDevice; ripples are
 ## switched off with one clear warning (see README, "Renderer support").
@@ -19,7 +20,12 @@ const SLEEP_AFTER := 4.0
 const FADE_TIME := 1.0
 const DAMP := 0.996
 const FADE_DAMP := 0.93
-const MAX_INJECTIONS := 32
+const MAX_INJECTIONS := 64
+## Wake: metres of water pushed ahead of a body per metre per second of its
+## speed through the water, per second.
+const WAKE_RATE := 0.16
+## Foam churned up per second at full speed through the water.
+const WAKE_FOAM_RATE := 1.2
 
 var focus_position := Vector3.ZERO
 
@@ -41,7 +47,7 @@ var _output_tex: Texture2DRD
 
 var _accum := 0.0
 var _awake_time := 0.0
-var _pending_inj: Array[Vector4] = []
+var _pending_inj: Array[Vector4] = []   # pairs: (x, z, radius, strength), (foam, kernel, 0, 0)
 var _active := false
 var _clear_next := false
 
@@ -71,11 +77,35 @@ func configure(grid: int, steps: int) -> void:
 	RenderingServer.call_on_render_thread(_init_rd)
 
 
-func add_ripple(pos: Vector3, strength: float, radius: float = 0.4) -> void:
+func add_ripple(pos: Vector3, strength: float, radius: float = 0.4, foam: float = 0.0) -> void:
+	_inject(pos.x, pos.z, radius, strength, foam, 0.0)
+
+
+## A body moving through the water (rel_vel: its velocity relative to the
+## current) for `dt` seconds: water heaps up ahead of it and drops behind it,
+## and above a walking pace it churns up foam. `amount` scales both (how deep
+## it is in the water, and the interactor's own strength).
+func add_wake(pos: Vector3, rel_vel: Vector3, radius: float, amount: float, dt: float,
+		foam_scale: float = 1.0) -> void:
+	var v := Vector2(rel_vel.x, rel_vel.z)
+	var speed := v.length()
+	if speed < 0.08 or amount <= 0.0:
+		return
+	var dir := v / speed
+	var a := WAKE_RATE * minf(speed, 5.0) * amount * dt
+	var off := dir * radius * 0.9
+	var r := radius * 1.15
+	_inject(pos.x + off.x, pos.z + off.y, r, -a, 0.0, 1.0)
+	var foam := WAKE_FOAM_RATE * smoothstep(0.5, 2.5, speed) * amount * foam_scale * dt
+	_inject(pos.x - off.x, pos.z - off.y, r, a, foam, 1.0)
+
+
+func _inject(x: float, z: float, radius: float, strength: float, foam: float, kernel: float) -> void:
 	if _n <= 0 or not _supported:
 		return
-	if _pending_inj.size() < MAX_INJECTIONS:
-		_pending_inj.append(Vector4(pos.x, pos.z, radius, strength))
+	if _pending_inj.size() < MAX_INJECTIONS * 2:
+		_pending_inj.append(Vector4(x, z, radius, strength))
+		_pending_inj.append(Vector4(foam, kernel, 0.0, 0.0))
 	_awake_time = SLEEP_AFTER
 
 
@@ -129,8 +159,8 @@ func _process(delta: float) -> void:
 		Vector4(new_origin.x, new_origin.y, GRID_WORLD_SIZE, float(_n)))
 
 
-## The RenderingDevice texture holding the current ripple heights (r), or
-## an invalid RID while the simulation is asleep or unsupported.
+## The RenderingDevice texture holding the current ripple heights (r) and
+## foam (b), or an invalid RID while the simulation is asleep or unsupported.
 func output_rd_texture() -> RID:
 	if not _active or not _initialized_rd or _tex.size() < 2:
 		return RID()
@@ -168,14 +198,14 @@ func _init_rd() -> void:
 	var fmt := RDTextureFormat.new()
 	fmt.width = _n
 	fmt.height = _n
-	fmt.format = RenderingDevice.DATA_FORMAT_R16G16_SFLOAT
+	fmt.format = RenderingDevice.DATA_FORMAT_R16G16B16A16_SFLOAT
 	fmt.usage_bits = RenderingDevice.TEXTURE_USAGE_STORAGE_BIT \
 		| RenderingDevice.TEXTURE_USAGE_SAMPLING_BIT \
 		| RenderingDevice.TEXTURE_USAGE_CAN_COPY_TO_BIT \
 		| RenderingDevice.TEXTURE_USAGE_CAN_COPY_FROM_BIT
 	_tex.clear()
 	var zero := PackedByteArray()
-	zero.resize(_n * _n * 4)
+	zero.resize(_n * _n * 8)
 	for i in 2:
 		_tex.append(_rd.texture_create(fmt, RDTextureView.new(), [zero]))
 	var ss := RDSamplerState.new()
@@ -185,7 +215,7 @@ func _init_rd() -> void:
 	ss.repeat_v = RenderingDevice.SAMPLER_REPEAT_MODE_CLAMP_TO_EDGE
 	_sampler = _rd.sampler_create(ss)
 	var inj_bytes := PackedByteArray()
-	inj_bytes.resize(MAX_INJECTIONS * 16)
+	inj_bytes.resize(MAX_INJECTIONS * 32)
 	_inj_buffer = _rd.storage_buffer_create(inj_bytes.size(), inj_bytes)
 	_output_tex = Texture2DRD.new()
 	_output_tex.texture_rd_rid = _tex[0]
@@ -205,13 +235,13 @@ func _render_steps(steps: int, new_origin: Vector2, inj: Array[Vector4],
 			_rd.texture_clear(t, Color(0, 0, 0, 0), 0, 1, 0, 1)
 	# upload injections (applied only on the first step this frame)
 	var inj_f := PackedFloat32Array()
-	inj_f.resize(MAX_INJECTIONS * 4)
+	inj_f.resize(MAX_INJECTIONS * 8)
 	for i in inj.size():
 		inj_f[i * 4] = inj[i].x
 		inj_f[i * 4 + 1] = inj[i].y
 		inj_f[i * 4 + 2] = inj[i].z
 		inj_f[i * 4 + 3] = inj[i].w
-	_rd.buffer_update(_inj_buffer, 0, MAX_INJECTIONS * 16, inj_f.to_byte_array())
+	_rd.buffer_update(_inj_buffer, 0, MAX_INJECTIONS * 32, inj_f.to_byte_array())
 
 	var texel := GRID_WORLD_SIZE / float(_n)
 	var origin_old := _origin
@@ -249,7 +279,7 @@ func _render_steps(steps: int, new_origin: Vector2, inj: Array[Vector4],
 			map_rect.x, map_rect.y, map_rect.z, map_rect.w,
 			GRID_WORLD_SIZE, texel, FIXED_DT, damp,
 		]).to_byte_array()
-		push.append_array(PackedInt32Array([_n, inj.size() if s == 0 else 0]).to_byte_array())
+		push.append_array(PackedInt32Array([_n, (inj.size() >> 1) if s == 0 else 0]).to_byte_array())
 		push.append_array(PackedFloat32Array([0.0, 0.0]).to_byte_array())
 
 		var cl := _rd.compute_list_begin()
@@ -267,7 +297,7 @@ static var _placeholder: ImageTexture
 
 static func _placeholder_tex() -> ImageTexture:
 	if _placeholder == null:
-		var img := Image.create_empty(4, 4, false, Image.FORMAT_RF)
+		var img := Image.create_empty(4, 4, false, Image.FORMAT_RGBAH)
 		_placeholder = ImageTexture.create_from_image(img)
 	return _placeholder
 

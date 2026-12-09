@@ -21,6 +21,11 @@ extends Node3D
 @export var height := 1.8
 ## Radius used for ripple injection.
 @export var radius := 0.35
+## Strength of the wake (bow wave ahead, trough behind) the body pushes
+## through the water as it moves, or as the current flows past it.
+@export_range(0.0, 3.0, 0.05) var wake_strength := 1.0
+## How much white water the body churns up moving fast through the water.
+@export_range(0.0, 3.0, 0.05) var foam_strength := 1.0
 ## get_push() scale: push is proportional to depth x speed^2.
 @export var push_scale := 1.0
 ## When the push force magnitude exceeds this, swept_away is emitted.
@@ -100,20 +105,21 @@ func _physics_process(delta: float) -> void:
 	elif _push.length() < sweep_threshold * 0.6:
 		_swept = false
 
-	# ripples along the movement
+	# The wake: the body moves water aside continuously, relative to the
+	# current, so wading upstream heaps water at the shins and standing in a
+	# stream leaves a V downstream. Deeper in the water, a bigger wake.
 	var planar := Vector3(vel.x, 0.0, vel.z)
+	var rel := planar - Vector3(q.flow.x, 0.0, q.flow.z)
+	var wet := clampf(immersion / 0.5, 0.3, 1.4)
+	mgr.add_wake(feet, rel, radius, wet * wake_strength, delta, foam_strength)
+	# and every stride a leg breaks the surface: a small ring and a little foam
 	if planar.length() > 0.4:
 		_ripple_accum += delta * planar.length()
-		if _ripple_accum > 0.35:
+		if _ripple_accum > 0.45:
 			_ripple_accum = 0.0
-			mgr.add_ripple(feet, 0.015 + minf(planar.length() * 0.008, 0.025), radius)
-	else:
-		# standing still in a current still disturbs the surface a little
-		if speed > 0.8:
-			_ripple_accum += delta
-			if _ripple_accum > 0.25:
-				_ripple_accum = 0.0
-				mgr.add_ripple(feet, 0.012, radius * 0.8)
+			var fs := minf(planar.length() * 0.012, 0.03) * wake_strength
+			mgr.add_ripple(feet, 0.012 * wake_strength + fs, radius * 0.8,
+				clampf((planar.length() - 1.2) * 0.25, 0.0, 0.5) * foam_strength)
 
 
 func _set_in_water(now: bool, speed: float) -> void:
@@ -122,8 +128,9 @@ func _set_in_water(now: bool, speed: float) -> void:
 		entered_water.emit(speed)
 		var mgr := get_tree().root.get_node_or_null("WaterManager")
 		if mgr != null and speed > 1.0:
-			# entry ring and splash
-			mgr.add_ripple(global_position, clampf(speed * 0.02, 0.02, 0.1), radius * 2.0)
+			# entry ring and a burst of white water
+			mgr.add_ripple(global_position, clampf(speed * 0.025, 0.02, 0.12) * wake_strength,
+				radius * 2.0, clampf(speed * 0.15, 0.1, 0.9) * foam_strength)
 	elif not now and _was_in_water:
 		exited_water.emit()
 	_was_in_water = now

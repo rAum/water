@@ -721,10 +721,22 @@ func get_body(pos: Vector3) -> Node:
 
 # -------------------------------------------------------------------- ripples --
 
-## Disturb the water surface (rings, wakes, splashes).
-func add_ripple(pos: Vector3, strength: float, radius: float = 0.4) -> void:
+## Disturb the water surface (rings, splashes). `foam` (0-1) whitens the
+## water there; it drifts with the current and breaks up over a few seconds.
+func add_ripple(pos: Vector3, strength: float, radius: float = 0.4, foam: float = 0.0) -> void:
 	if _ripples != null:
-		_ripples.add_ripple(pos, strength, radius)
+		_ripples.add_ripple(pos, strength, radius, foam)
+
+
+## A body moving through the water for `dt` seconds, `rel_vel` being its
+## velocity relative to the current (so one standing in a stream makes a
+## wake too): a bow wave ahead, a trough behind and, above a walking pace,
+## foam. Call it every physics frame the body is in the water. `amount`
+## (about 0-1.5) scales it: how deep the body is and how big.
+func add_wake(pos: Vector3, rel_vel: Vector3, radius: float, amount: float, dt: float,
+		foam_scale: float = 1.0) -> void:
+	if _ripples != null:
+		_ripples.add_wake(pos, rel_vel, radius, amount, dt, foam_scale)
 
 
 # -------------------------------------------------------------------- quality --
