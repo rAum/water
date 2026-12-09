@@ -31,3 +31,23 @@ contributions. New source files (`.gd`, `.gdshader`, `.gdshaderinc`,
 SPDX-FileCopyrightText: 2026 Piotr Gródek and the Flowing Water contributors
 SPDX-License-Identifier: Apache-2.0
 ```
+
+## Releasing
+
+Every push and pull request to `main` runs `.github/workflows/release.yml`:
+it puts the addon (exactly what `git archive` ships) into a blank Godot
+4.7 project with the plugin enabled, loads every script, shader and
+resource, and runs a scene with the `WaterManager` autoload.
+
+To release, set `version` in `addons/flowing_water/plugin.cfg`, commit,
+then push a matching tag:
+
+```
+git tag -a v1.1.0 -m "Flowing Water 1.1.0"
+git push origin v1.1.0
+```
+
+The workflow checks the tag against `plugin.cfg`, builds
+`flowing_water-1.1.0.zip` (`addons/flowing_water` plus LICENSE, NOTICE and
+README.md, as `.gitattributes` keeps them) and attaches it to the GitHub
+release, creating the release with generated notes if there is none yet.

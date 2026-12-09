@@ -1,0 +1,16 @@
+; A blank project with only the addon, enabled the way a user enables it.
+config_version=5
+
+[application]
+
+config/name="Flowing Water release check"
+run/main_scene="res://main.tscn"
+config/features=PackedStringArray("4.7", "Forward Plus")
+
+[autoload]
+
+WaterManager="*res://addons/flowing_water/water_manager.gd"
+
+[editor_plugins]
+
+enabled=PackedStringArray("res://addons/flowing_water/plugin.cfg")

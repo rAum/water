@@ -1,0 +1,94 @@
+# SPDX-FileCopyrightText: 2026 Piotr Gródek and the Flowing Water contributors
+# SPDX-License-Identifier: Apache-2.0
+
+# Checks the addon in a blank Godot project on every push and pull request
+# to main. On a version tag (v1.2.3) it also checks that plugin.cfg carries
+# the same version, packs the addon (git archive: what .gitattributes keeps,
+# i.e. addons/flowing_water plus LICENSE, NOTICE, README.md) and attaches
+# the zip to the GitHub release, creating the release if there is none.
+name: Addon release
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+env:
+  GODOT_VERSION: "4.7.2"
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Download Godot ${{ env.GODOT_VERSION }}
+        run: |
+          curl -sSfL -o godot.zip \
+            "https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}-stable/Godot_v${GODOT_VERSION}-stable_linux.x86_64.zip"
+          unzip -q godot.zip
+          mv "Godot_v${GODOT_VERSION}-stable_linux.x86_64" godot
+          ./godot --version
+
+      - name: Blank project with only the addon
+        run: |
+          mkdir -p ci-project
+          cp .github/ci/project.godot .github/ci/main.tscn .github/ci/check_addon.gd ci-project/
+          git archive HEAD | tar -x -C ci-project
+
+      - name: Import
+        run: ./godot --headless --path ci-project --import 2>&1 | tee import.log
+
+      - name: Load every script, shader and resource
+        run: ./godot --headless --path ci-project --script res://check_addon.gd 2>&1 | tee check.log
+
+      - name: Run a scene with the WaterManager autoload
+        run: ./godot --headless --path ci-project --quit-after 30 2>&1 | tee run.log
+
+      - name: No script errors in any log
+        run: |
+          if grep -nE "SCRIPT ERROR|Parse Error|Failed to load|Failed loading|Cannot open file" import.log check.log run.log; then
+            echo "::error::the addon has script or resource errors (see above)"
+            exit 1
+          fi
+
+  release:
+    needs: check
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Tag matches plugin.cfg
+        id: ver
+        run: |
+          tag="${GITHUB_REF_NAME#v}"
+          cfg=$(sed -n 's/^version="\(.*\)"/\1/p' addons/flowing_water/plugin.cfg)
+          if [ "$tag" != "$cfg" ]; then
+            echo "::error::tag $GITHUB_REF_NAME but plugin.cfg says version=\"$cfg\""
+            exit 1
+          fi
+          echo "version=$cfg" >> "$GITHUB_OUTPUT"
+
+      - name: Pack the addon
+        run: |
+          zip="flowing_water-${{ steps.ver.outputs.version }}.zip"
+          git archive --format=zip -o "$zip" HEAD
+          unzip -l "$zip"
+          echo "ZIP=$zip" >> "$GITHUB_ENV"
+
+      - name: Attach to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" "$ZIP" --clobber
+          else
+            gh release create "$GITHUB_REF_NAME" "$ZIP" \
+              --title "Flowing Water ${{ steps.ver.outputs.version }}" --generate-notes --verify-tag
+          fi
