@@ -18,15 +18,24 @@ var _clip := "wade"
 var _dir := ""
 var _frame := 0
 var _recording := false
+# The view is the recorder's alone: the demo player also turns with the real
+# mouse (captured, or dragged over the window), which would spoil a clip.
+var _yaw := 0.0
+var _pitch := 0.0
+var _view_set := false
 
 
 func _ready() -> void:
+	# (before the player moves by its own view)
+	process_physics_priority = -100
+	process_priority = -100
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("clip="):
 			_clip = a.substr(5)
 	# (macOS stops drawing a covered window: the clip would freeze)
 	get_window().always_on_top = true
-	_demo = load("res://examples/demo/demo.tscn").instantiate()
+	# (the cascade has a scene of its own; every other clip is in the demo)
+	_demo = load("res://examples/09_cascade.tscn" if _clip == "cascade" else "res://examples/demo/demo.tscn").instantiate()
 	add_child(_demo)
 	var ui := _demo.get_node_or_null("UI") as CanvasLayer
 	if ui != null:
@@ -47,7 +56,21 @@ func _ready() -> void:
 	_run.call_deferred()
 
 
+func _physics_process(_delta: float) -> void:
+	_hold_view()
+
+
+func _hold_view() -> void:
+	if not _view_set or _player == null:
+		return
+	_player.set("_yaw", _yaw)
+	_player.set("_pitch", _pitch)
+	_player.rotation.y = _yaw
+	(_player.get_node("CameraPivot") as Node3D).rotation.x = _pitch
+
+
 func _process(_delta: float) -> void:
+	_hold_view()
 	if not _recording:
 		return
 	# (after the frame is drawn: grab what the previous frame showed)
@@ -85,10 +108,10 @@ func _place(river: String, s: float, side: float, yaw_deg: float, pitch: float) 
 	var yaw := atan2(-dir.x, -dir.z) + deg_to_rad(yaw_deg)
 	_player.global_position = pos + Vector3.UP * 0.4
 	_player.velocity = Vector3.ZERO
-	_player.rotation.y = yaw
-	_player.set("_yaw", yaw)
-	_player.set("_pitch", pitch)
-	(_player.get_node("CameraPivot") as Node3D).rotation.x = pitch
+	_yaw = yaw
+	_pitch = pitch
+	_view_set = true
+	_hold_view()
 
 
 ## A log lying on the water dist metres in front of the player.
@@ -109,11 +132,9 @@ func _log_ahead(dist: float, across := true, side := 0.0) -> RigidBody3D:
 
 ## Turns the camera boom: yaw by dyaw (radians), pitch to pitch.
 func _look(dyaw: float, pitch: float) -> void:
-	var yaw: float = float(_player.get("_yaw")) + dyaw
-	_player.set("_yaw", yaw)
-	_player.rotation.y = yaw
-	_player.set("_pitch", pitch)
-	(_player.get_node("CameraPivot") as Node3D).rotation.x = pitch
+	_yaw += dyaw
+	_pitch = pitch
+	_hold_view()
 
 
 func _start(caption: String) -> void:
@@ -207,6 +228,19 @@ func _run() -> void:
 				await _wait(0.3)
 				_caption.text = "Flow: x%.1f - the river is re-baked live" % pow(1.4, k + 1)
 				await _wait(1.0)
+		"cascade":
+			_place("Stream", 54.5, 2.0, 168.0, 0.0)
+			await _wait(1.0)
+			_start("A cascade: each fall lands in its own boiling pool")
+			await _wait(1.0)
+			_key(KEY_W, true)
+			await _wait(2.2)
+			_key(KEY_W, false)
+			# look up the steps
+			for k in 30:
+				_look(-0.25 / 30.0, 0.1 * float(k + 1) / 30.0)
+				await get_tree().process_frame
+			await _wait(1.5)
 		_:
 			print("unknown clip ", _clip)
 	_recording = false

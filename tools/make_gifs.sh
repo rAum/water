@@ -9,7 +9,7 @@
 set -e
 cd "$(dirname "$0")/.."
 G="${GODOT:-/Users/raum/Downloads/Godot.app/Contents/MacOS/Godot}"
-CLIPS="${*:-wade shove carry fall styles flow}"
+CLIPS="${*:-wade shove carry fall styles flow cascade}"
 for c in $CLIPS; do
 	[ -n "$ENCODE_ONLY" ] || "$G" --path . res://tools/record_clips.tscn --resolution 640x360 --fixed-fps 30 -- clip="$c" 2>&1 | grep "^clip " || true
 	# 12 fps, 400 px wide, one shared palette of the whole picture (stats_mode=diff
