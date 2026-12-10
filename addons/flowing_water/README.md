@@ -385,8 +385,9 @@ bow wave ahead, a trough behind and, above a walking pace, foam that drifts
 off with the current. Jumping in throws up a crown of drops and spray;
 running through shallow water kicks up drops at every stride. Scale each
 with `wake_strength`, `foam_strength` and `splash_strength`. Standing in a
-waterfall parts the falling sheet around the character. (Ripples, wake foam
-and splashes need Forward+ or Mobile.)
+waterfall parts the falling sheet around the character. (Splashes need
+Forward+ or Mobile; on Compatibility, the web included, ripples and wake
+foam run on a slower fallback, one step per frame.)
 
 **WaterFloater** (child of a RigidBody3D): 4–8 sample points
 (auto-generated from the collision shape, or your own `Marker3D` children),
@@ -619,8 +620,8 @@ on macOS only, with that demo and a waterfall scene:
 
 | On Compatibility | |
 |---|---|
-| Works | every quality preset and style with the same shader variants: flow, foam, waves, refraction, depth colour, caustics, screen-space reflections, waterfalls with spray and mist, rain, wet banks, floaters and queries |
-| Off | player ripples (they need compute shaders; one warning at startup) |
+| Works | every quality preset and style with the same shader variants: flow, foam, waves, refraction, depth colour, caustics, screen-space reflections, waterfalls with spray and mist, rain, wet banks, floaters and queries; player ripples and wake foam (a canvas-shader fallback for the compute simulation, one step per frame) |
+| Off | splash particles |
 | Simpler | under water: environment fog instead of the underwater pass (no shafts, particles, lens or waterline); the bake's pressure solve runs on the CPU |
 | Looks different | the scene is brighter and mist is fainter: the renderer has no SSAO and blends in sRGB |
 
@@ -702,11 +703,12 @@ scale with it. If absent, nothing breaks and nothing is logged.
    the banks beside the water, so wet bands filter cleanly at the
    shoreline. `render/world_map.gdshader` from the planned tree therefore
    does not exist.
-2. **Compatibility renderer: ripples are off** (with one warning) rather
-   than re-implemented as a SubViewport ping-pong. Maintaining a second
-   full simulation backend doubles the shader surface for the renderer
-   that can least afford the cost; everything else (flow, foam, floaters,
-   queries, wet banks) works there.
+2. **Compatibility renderer: ripples run as a SubViewport ping-pong**
+   (`render/ripples_compat.gdshader`, the same step as `ripples.glsl` as a
+   canvas shader into two RGBA16F viewports, one step per frame). It was
+   left out at first to keep one simulation backend, but without it the
+   web exports had no interaction with the water at all. Keep the two
+   shaders in step when changing the simulation.
 3. **Pressure solve** optionally runs as a red-black SOR compute shader on
    a local RenderingDevice (`bake/bake_pressure.glsl`) when grids are
    large, since plain GDScript misses the 10 s target on long rivers; the

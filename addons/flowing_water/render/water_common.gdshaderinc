@@ -11,9 +11,9 @@
 // 2... as declared. With 16 units the engine uses 7 and 8 for reflection
 // probes, 9 and 10 for the depth and screen textures, and 13 and 14 for
 // shadows and sky; a surface where two of them meet is not drawn.
-// Keep every texture in use within the first seven; flowing_water_ripple,
-// never read there, is the eighth. The flow-texture shaders need one more:
-// travel_tex, moved past the engine's to unit 11 (see there).
+// Keep every texture in use within the first seven. flowing_water_ripple
+// and, in the flow-texture shaders, travel_tex are moved past the engine's
+// units to 11 and 12 there (see there).
 // --- baked data -------------------------------------------------------------
 uniform sampler2D flow_tex : filter_linear, repeat_disable;
 uniform sampler2D aux_tex : filter_linear, repeat_disable;
@@ -140,18 +140,26 @@ uniform float fade_out_len_m = 0.0;
 uniform float fade_in_len_m = 0.0;
 
 // --- world ripple simulation (player interaction), published by WaterManager --
-global uniform sampler2D flowing_water_ripple;
-#ifdef FLOW_TEXTURES
 #if CURRENT_RENDERER == RENDERER_COMPATIBILITY
-// Never read: they take units 8 to 10, so that travel_tex gets 11. Arrays,
-// because a 2D texture would be bound over the engine's depth and screen.
+// Never read: unit 7 (where the ripple texture sits on the other renderers,
+// over the engine's reflection probes) and 8 to 10, so that travel_tex gets
+// 11 and the ripples the next free unit (11, or 12 with flow textures).
+// Arrays, because a 2D texture would be bound over the engine's depth and
+// screen.
+uniform sampler2D compat_unit_7;
 uniform sampler2DArray compat_unit_8;
 uniform sampler2DArray compat_unit_9;
 uniform sampler2DArray compat_unit_10;
+#else
+global uniform sampler2D flowing_water_ripple;
 #endif
+#ifdef FLOW_TEXTURES
 // One texel per travel_step metres of the river: r = ride coordinate (m),
 // g = bulk speed of the current (m/s). See WaterRiver._travel_table().
 uniform sampler2D travel_tex : filter_nearest, repeat_disable;
+#endif
+#if CURRENT_RENDERER == RENDERER_COMPATIBILITY
+global uniform sampler2D flowing_water_ripple;
 #endif
 // xy = world origin of the ripple grid (min x, min z), z = world size,
 // w = texels per side (0 = off)
@@ -394,10 +402,6 @@ vec3 speed_ramp(float t) {
 // flowing_water_ripple_rect: xy = world origin, z = world size, w = texels
 // per side (0 = simulation off).
 vec3 ripple_sample(vec2 world_xz) {
-#if CURRENT_RENDERER == RENDERER_COMPATIBILITY
-	// no compute shaders, so never any ripples there: save the sampler
-	return vec3(0.0);
-#else
 	if (flowing_water_ripple_rect.w < 0.5) {
 		return vec3(0.0);
 	}
@@ -414,15 +418,11 @@ vec3 ripple_sample(vec2 world_xz) {
 	float border = min(min(uv.x, 1.0 - uv.x), min(uv.y, 1.0 - uv.y));
 	float fade = smoothstep(0.01, 0.1, border);
 	return vec3(h, (hx - h) / texel_m, (hz - h) / texel_m) * fade;
-#endif
 }
 
 // Foam (0-1) churned up by bodies moving through the water, from the same
 // simulation (its b channel); zero outside the grid.
 float ripple_foam(vec2 world_xz) {
-#if CURRENT_RENDERER == RENDERER_COMPATIBILITY
-	return 0.0;
-#else
 	if (flowing_water_ripple_rect.w < 0.5) {
 		return 0.0;
 	}
@@ -432,5 +432,4 @@ float ripple_foam(vec2 world_xz) {
 	}
 	float border = min(min(uv.x, 1.0 - uv.x), min(uv.y, 1.0 - uv.y));
 	return textureLod(flowing_water_ripple, uv, 0.0).b * smoothstep(0.01, 0.1, border);
-#endif
 }

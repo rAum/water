@@ -9,8 +9,10 @@ extends Node
 ## textures (height, previous height, foam) and published to shaders as the
 ## `flowing_water_ripple` global.
 ##
-## On the Compatibility renderer there is no RenderingDevice; ripples are
-## switched off with one clear warning (see README, "Renderer support").
+## On the Compatibility renderer (no RenderingDevice, e.g. the web) the same
+## step runs as a canvas shader (ripples_compat.gdshader) drawn into two
+## RGBA16F SubViewports that take turns: one step per frame, with the
+## frame's own (clamped) time step.
 
 const GRID_WORLD_SIZE := 24.0
 const FIXED_DT := 1.0 / 60.0
@@ -45,6 +47,12 @@ var _origin := Vector2.ZERO
 var _initialized_rd := false
 var _output_tex: Texture2DRD
 
+## Compatibility path: the ping-pong viewports and their step materials.
+const COMPAT_MAX_INJECTIONS := 32
+var _compat := false
+var _vps: Array[SubViewport] = []
+var _mats: Array[ShaderMaterial] = []
+
 var _accum := 0.0
 var _awake_time := 0.0
 var _pending_inj: Array[Vector4] = []   # pairs: (x, z, radius, strength), (foam, kernel, 0, 0)
@@ -67,12 +75,12 @@ func configure(grid: int, steps: int) -> void:
 		_publish_inactive()
 		return
 	if RenderingServer.get_rendering_device() == null:
-		_supported = false
-		# (a headless run has no renderer at all: nothing to warn about)
-		if not _warned and DisplayServer.get_name() != "headless":
-			_warned = true
-			push_warning("FlowingWater: the Compatibility renderer has no compute shaders; player ripples are disabled. Use Forward+ or Mobile for ripples.")
-		_publish_inactive()
+		# (a headless run has no renderer at all: nothing to simulate)
+		if DisplayServer.get_name() == "headless":
+			_supported = false
+			_publish_inactive()
+			return
+		_init_compat()
 		return
 	RenderingServer.call_on_render_thread(_init_rd)
 
@@ -103,14 +111,14 @@ func add_wake(pos: Vector3, rel_vel: Vector3, radius: float, amount: float, dt: 
 func _inject(x: float, z: float, radius: float, strength: float, foam: float, kernel: float) -> void:
 	if _n <= 0 or not _supported:
 		return
-	if _pending_inj.size() < MAX_INJECTIONS * 2:
+	if _pending_inj.size() < (COMPAT_MAX_INJECTIONS if _compat else MAX_INJECTIONS) * 2:
 		_pending_inj.append(Vector4(x, z, radius, strength))
 		_pending_inj.append(Vector4(foam, kernel, 0.0, 0.0))
 	_awake_time = SLEEP_AFTER
 
 
 func _process(delta: float) -> void:
-	if _n <= 0 or not _supported or not _initialized_rd:
+	if _n <= 0 or not _supported or not (_initialized_rd or _compat):
 		return
 	var mgr := _manager()
 	if mgr == null:
@@ -152,8 +160,11 @@ func _process(delta: float) -> void:
 		return
 	var clear := _clear_next
 	_clear_next = false
-	RenderingServer.call_on_render_thread(
-		_render_steps.bind(steps, new_origin, inj, rect, map_tex.get_rid(), damp, clear))
+	if _compat:
+		_compat_step(new_origin, inj, rect, map_tex, damp, clear, clampf(delta, FIXED_DT * 0.5, FIXED_DT * 2.0))
+	else:
+		RenderingServer.call_on_render_thread(
+			_render_steps.bind(steps, new_origin, inj, rect, map_tex.get_rid(), damp, clear))
 	_origin = new_origin
 	RenderingServer.global_shader_parameter_set("flowing_water_ripple_rect",
 		Vector4(new_origin.x, new_origin.y, GRID_WORLD_SIZE, float(_n)))
@@ -170,7 +181,7 @@ func output_rd_texture() -> RID:
 ## World rect of the ripple grid: xy = origin (min x, min z), z = size,
 ## w = texels per side (0 = off). Same as the `flowing_water_ripple_rect` global.
 func world_rect() -> Vector4:
-	if not _active or not _initialized_rd:
+	if not _active or not (_initialized_rd or _compat):
 		return Vector4(0, 0, 1, 0)
 	return Vector4(_origin.x, _origin.y, GRID_WORLD_SIZE, float(_n))
 
@@ -302,7 +313,66 @@ static func _placeholder_tex() -> ImageTexture:
 	return _placeholder
 
 
+# ------------------------------------------------------ Compatibility path --
+
+func _init_compat() -> void:
+	_compat = true
+	var shader: Shader = load("res://addons/flowing_water/render/ripples_compat.gdshader")
+	for i in 2:
+		var vp := SubViewport.new()
+		vp.name = "RippleStep%d" % i
+		vp.size = Vector2i(_n, _n)
+		vp.use_hdr_2d = true
+		vp.disable_3d = true
+		vp.transparent_bg = false
+		vp.render_target_clear_mode = SubViewport.CLEAR_MODE_NEVER
+		vp.render_target_update_mode = SubViewport.UPDATE_DISABLED
+		var rect := ColorRect.new()
+		rect.size = Vector2(_n, _n)
+		var mat := ShaderMaterial.new()
+		mat.shader = shader
+		rect.material = mat
+		vp.add_child(rect)
+		add_child(vp)
+		_vps.append(vp)
+		_mats.append(mat)
+	for i in 2:
+		_mats[i].set_shader_parameter("prev_tex", _vps[1 - i].get_texture())
+	_current = 0
+
+
+## One step: the viewport that was not drawn last reads the other one.
+func _compat_step(new_origin: Vector2, inj: Array, map_rect: Vector4, map_tex: Texture2D,
+		damp: float, clear: bool, dt: float) -> void:
+	var dst := 1 - _current
+	var mat := _mats[dst]
+	var flat := PackedVector4Array()
+	flat.resize(COMPAT_MAX_INJECTIONS * 2)
+	for i in mini(inj.size(), flat.size()):
+		flat[i] = inj[i]
+	mat.set_shader_parameter("map_tex", map_tex)
+	mat.set_shader_parameter("origin_old", _origin)
+	mat.set_shader_parameter("origin_new", new_origin)
+	mat.set_shader_parameter("map_rect", map_rect)
+	mat.set_shader_parameter("grid_size", GRID_WORLD_SIZE)
+	mat.set_shader_parameter("texel", GRID_WORLD_SIZE / float(_n))
+	mat.set_shader_parameter("dt", dt)
+	mat.set_shader_parameter("damp", damp)
+	mat.set_shader_parameter("n", float(_n))
+	mat.set_shader_parameter("inj_count", mini(inj.size(), flat.size()) >> 1)
+	mat.set_shader_parameter("clear_state", clear)
+	mat.set_shader_parameter("inj", flat)
+	_vps[dst].render_target_update_mode = SubViewport.UPDATE_ONCE
+	_current = dst
+	RenderingServer.global_shader_parameter_set("flowing_water_ripple", _vps[dst].get_texture())
+
+
 func _release() -> void:
+	for vp in _vps:
+		vp.queue_free()
+	_vps.clear()
+	_mats.clear()
+	_compat = false
 	# unhook the global before freeing the RD textures, so no material is
 	# left sampling a dead RID
 	RenderingServer.global_shader_parameter_set("flowing_water_ripple", _placeholder_tex())
