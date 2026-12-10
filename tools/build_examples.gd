@@ -85,6 +85,7 @@ func _specs() -> Array:
 				24.0, 1.7), 35.0, 2.6), 46.0, 1.4),
 		}],
 		"log_spawn": ["Stream", 3.0],
+		"player": ["Stream", 60.0, 4.0],
 		"camera": [Vector3(5.5, 10.6, 60.0), Vector3(0.0, 11.0, 40.0)],
 	})
 

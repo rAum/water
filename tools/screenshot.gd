@@ -10,6 +10,8 @@ var scene: Node
 var cam: Camera3D
 var _ripples: Array[Vector3] = []
 var _quality := -1
+var _flow := 1.0
+var _sets: Array[String] = []
 var _storm := -1.0
 var _rain := -1.0
 var _ripples_rain := -1.0
@@ -65,6 +67,12 @@ func _ready() -> void:
 			# mesh LOD switch threshold in pixels (Godot's default is 1):
 			# large values force the coarse distance LODs up close
 			get_viewport().mesh_lod_threshold = float(a.substr(14))
+		elif a.begins_with("set="):
+			# set=Node:property:value on a node of the scene (numbers only)
+			_sets.append(a.substr(4))
+		elif a.begins_with("flow="):
+			# scales every river's discharge and re-bakes (as [ and ] do)
+			_flow = float(a.substr(5))
 		elif a.begins_with("quality="):
 			_quality = int(a.substr(8))
 		elif a.begins_with("underwater="):
@@ -72,6 +80,16 @@ func _ready() -> void:
 			get_tree().root.get_node("WaterManager").underwater_enabled = a.substr(11) != "0"
 	scene = load(scene_path).instantiate()
 	add_child(scene)
+	for st: String in _sets:
+		var parts := st.split(":")
+		var node := scene.find_child(parts[0], true, false)
+		if node != null:
+			node.set(parts[1], str_to_var(parts[2]))
+	if not is_equal_approx(_flow, 1.0):
+		for r in scene.find_children("*", "Path3D", true, false):
+			if r is WaterRiver:
+				r.discharge *= _flow
+				r.bake_segments_blocking()
 	cam = Camera3D.new()
 	cam.fov = fov
 	add_child(cam)
