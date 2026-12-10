@@ -47,11 +47,20 @@ GDExtension, nothing to compile.
     <td align="center">Style presets, from glacial to muddy to toon</td>
     <td align="center">More water: the flow is re-baked live</td>
   </tr>
+  <tr>
+    <td><img src="docs/images/clip_cascade.gif" alt="Wading up to a cascade: two falls one above the other, each landing in its own foaming pool" width="320"></td>
+    <td><img src="docs/images/cascade.jpg" alt="A cascade: a stream stepping down over two rock ledges between boulders" width="320"></td>
+  </tr>
+  <tr>
+    <td align="center">Cascades: every steep step of a river is a fall</td>
+    <td align="center">Each fall lands in its own boiling pool</td>
+  </tr>
 </table>
 
 Images and clips are recorded in the author's demo scenes, which are not part
 of this repository (see [License](#license)). The waterfall at the top has
-`fall_volume` on and `fall_reach` at 0.35; the clips use the defaults.
+`fall_volume` on and `fall_reach` at 0.35; the cascade has `fall_volume` on;
+the other clips use the defaults.
 
 ## Waterfalls with volume
 
