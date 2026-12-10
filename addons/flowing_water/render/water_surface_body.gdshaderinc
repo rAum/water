@@ -332,12 +332,20 @@ void vertex() {
 		float hv = textureLod(fall_tex, UV2 * vec2(0.23, 0.19) + vec2(0.0, -TIME * 0.13), 0.0).g - 0.5;
 		lift += hv * 0.08 * CUSTOM0.w;
 	}
+	// a body in the fall (WaterFallHits): where its water runs off beside
+	// it the sheet is thicker - both surfaces move apart
+	float swell = 0.0;
+	if (fall_hit_on > 0.5 && CUSTOM0.x > 0.0 && UV2.y > fall_hit_s.x && UV2.y < fall_hit_s.y
+			&& CUSTOM0.x / fall_hit_dt < fall_hit_rows - 2.0) {
+		float hq = textureLod(fall_hit_tex, vec2(UV.x, (fall_hit_head + CUSTOM0.x / fall_hit_dt + 0.5) / fall_hit_rows), 0.0).r * (255.0 / 128.0);
+		swell = 0.09 * clamp(hq - 1.0, 0.0, 2.0);
+	}
 	// world-space displacement back to object space: water nodes are rigid
 	// (never non-uniformly scaled), so the inverse rotation is the transpose
 	// (the lower surface of a falling sheet carries the opposite normal but
 	// must move the same way as the upper one, or it would rise through it
 	// wherever the surface is drawn down)
-	vec3 disp = v_norm0 * (COLOR.a > 0.5 ? lift : -lift) + vec3(0.0, blend_lift * COLOR.g, 0.0);
+	vec3 disp = v_norm0 * ((COLOR.a > 0.5 ? lift : -lift) + swell) + vec3(0.0, blend_lift * COLOR.g, 0.0);
 	v_world = wp + disp;
 	VERTEX += transpose(mat3(MODEL_MATRIX)) * disp;
 }
@@ -1085,17 +1093,28 @@ void fragment() {
 				fall_white = mix(fall_white, smoothstep(0.1, 0.6, boil_d), boil);
 				fall_dens = mix(fall_dens, boil_d, boil);
 			}
-			// A body in the fall: the water it catches does not fall on, so
-			// a gap opens below it and travels down with the water; its
-			// rim is torn white where the sheet splits around the body.
+			// A body in the fall (WaterFallHits): the water it catches runs
+			// off its sides, so a gap opens below it with a thicker rope of
+			// white water down each side; both travel down with the water.
 			if (fall_hit_on > 0.5 && v_flight.x > 0.0 && v_metric.y > fall_hit_s.x && v_metric.y < fall_hit_s.y) {
 				float hr = fall_hit_head + v_flight.x / fall_hit_dt;
 				if (hr - fall_hit_head < fall_hit_rows - 2.0) {
-					float hit = texture(fall_hit_tex, vec2(UV.x, (hr + 0.5) / fall_hit_rows)).r;
+					vec3 hit = texture(fall_hit_tex, vec2(UV.x, (hr + 0.5) / fall_hit_rows)).rgb;
+					// (flux, 1 = the undisturbed fall)
+					float q = hit.r * (255.0 / 128.0);
+					float lack = 1.0 - min(q, 1.0);
+					float more = smoothstep(0.08, 0.9, q - 1.0);
 					// ragged: the gap's edge is the sheet's own strands
-					float torn = smoothstep(0.2, 0.8, hit + (fall_dens - 0.5) * 0.8);
-					float rim = clamp(hit * (1.0 - hit) * 4.0, 0.0, 1.0) * smoothstep(0.25, 0.65, fall_dens + 0.15);
+					float torn = smoothstep(0.2, 0.8, lack + (fall_dens - 0.5) * 0.8) * smoothstep(0.02, 0.2, lack);
 					fall_cover *= 1.0 - torn;
+					// the ropes: more water is a full, dense, white sheet
+					// (its strands still show: it is not a painted stripe)
+					float rope = more * (0.75 + 0.25 * smoothstep(0.2, 0.6, fall_dens));
+					fall_cover = mix(fall_cover, 1.0, rope);
+					fall_dens = mix(fall_dens, 0.7 + 0.3 * fall_dens, rope);
+					fall_white = max(fall_white, rope * 0.92);
+					// torn water is white, where there is water at all
+					float rim = hit.g * smoothstep(0.1, 0.5, q) * smoothstep(0.25, 0.65, fall_dens + 0.15);
 					fall_white = max(fall_white, rim * 0.9);
 					fall_dens = max(fall_dens, rim);
 				}

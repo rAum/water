@@ -26,8 +26,9 @@ uniform sampler2D noise_tex : filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D fall_tex : filter_linear_mipmap_anisotropic, repeat_enable, hint_default_white;
 
 // Bodies standing in a fall (WaterFallHits): a ring buffer across the
-// ribbon (u) by time of flight; a cell written where a body meets the sheet
-// rides down with the water and cuts a gap below the body.
+// ribbon (u) by time of flight that rides down with the water.
+// r = flux / 2 (0.5 = the undisturbed fall: a gap below a body, more beside
+// it), g = aeration, b = sideways velocity.
 uniform sampler2D fall_hit_tex : filter_linear, repeat_enable, hint_default_black;
 
 #ifndef FLOW_TEXTURES

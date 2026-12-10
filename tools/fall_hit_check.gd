@@ -3,8 +3,9 @@
 
 extends Node
 ## A body standing in a waterfall must part it: a gap opens below the body
-## (not above it), travels down with the water once the body leaves, and the
-## fall is whole again a moment later. Also holds a log in the sheet.
+## (not above it) with the caught water falling on beside it, travels down
+## with the water once the body leaves, and the fall is whole again a moment
+## later. Also holds a log in the sheet.
 ## Captures tools/shots/fallhit_*.png.
 ## Run: godot --path . res://tools/fall_hit_check.tscn --resolution 1280x800
 
@@ -37,13 +38,6 @@ func _shot(name: String) -> void:
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path("res://tools/shots"))
 	img.save_png("res://tools/shots/%s.png" % name)
 	print("shot: res://tools/shots/%s.png" % name)
-
-
-## Blocked value (0..255) of the water at flight time t in column col.
-func _cell(rv: WaterRiver, t: float, col: int) -> int:
-	var h := rv._fall_hits
-	var r := (h._head_row + int(t / WaterFallHits.ROW_DT)) % WaterFallHits.ROWS
-	return h._data[r * WaterFallHits.COLS + col]
 
 
 func _run() -> void:
@@ -99,16 +93,23 @@ func _run() -> void:
 		else:
 			var tb: float = top[0]
 			var col := clampi(int(float(top[1]) * WaterFallHits.COLS), 0, WaterFallHits.COLS - 1)
-			var above := _cell(rv, maxf(tb - 0.12, 0.0), col)
-			var below := _cell(rv, tb + 0.15, col)
-			var aside := _cell(rv, tb + 0.15, (col + WaterFallHits.COLS / 2) % WaterFallHits.COLS)
-			print("person: contact t=%.2f s u=%.2f  above=%d below=%d aside=%d" % [tb, top[1], above, below, aside])
-			if below < 200:
-				_fail("no gap below the person (%d)" % below)
-			if tb > 0.15 and above > 0:
-				_fail("gap above the person (%d)" % above)
-			if aside > 0:
-				_fail("gap far to the side (%d)" % aside)
+			var above := h.flux_at(maxf(tb - 0.12, 0.0), col)
+			var below := h.flux_at(tb + 0.15, col)
+			var aside := h.flux_at(tb + 0.15, (col + WaterFallHits.COLS / 2) % WaterFallHits.COLS)
+			# the water the body caught falls on beside it
+			var rope := 0.0
+			for i in range(col - 10, col + 11):
+				if i >= 0 and i < WaterFallHits.COLS:
+					rope = maxf(rope, h.flux_at(tb + 0.15, i))
+			print("person: contact t=%.2f s u=%.2f  flux above=%.2f below=%.2f beside=%.2f aside=%.2f" % [tb, top[1], above, below, rope, aside])
+			if below > 0.2:
+				_fail("no gap below the person (%.2f)" % below)
+			if tb > 0.15 and absf(above - 1.0) > 0.01:
+				_fail("the fall is disturbed above the person (%.2f)" % above)
+			if absf(aside - 1.0) > 0.01:
+				_fail("the fall is disturbed far to the side (%.2f)" % aside)
+			if rope < 1.3:
+				_fail("the caught water does not fall on beside the person (%.2f)" % rope)
 	await _shot("fallhit_person")
 
 	# --- step out: the gap must leave with the water ------------------------

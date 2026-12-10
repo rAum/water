@@ -1023,7 +1023,6 @@ func _update_fall_hits(delta: float) -> void:
 	elif not _fall_hits.active and not _fall_hit_was_on \
 			and get_tree().get_first_node_in_group(FALL_BLOCKER_GROUP) == null:
 		return
-	_fall_hits.step(delta)
 	var inv := global_transform.affine_inverse()
 	var cam_l := inv * cam.global_position
 	# one grid per river: it follows the fall nearest the camera
@@ -1038,8 +1037,12 @@ func _update_fall_hits(delta: float) -> void:
 			best = fi
 	var contact := Vector3.INF
 	var contact_dir := Vector3.FORWARD
-	if best >= 0:
+	if best < 0:
+		_fall_hits.step(delta)
+	else:
 		var f: Array = _falls[best]
+		# (water that has reached the pool leaves the record)
+		_fall_hits.step(delta, sqrt(2.0 * maxf(float(f[2]) - float(f[3]), 0.0) / 9.81))
 		for node in get_tree().get_nodes_in_group(FALL_BLOCKER_GROUP):
 			if not node.has_method("fall_blocker_shapes"):
 				continue
@@ -1050,7 +1053,15 @@ func _update_fall_hits(delta: float) -> void:
 				var hit := _fall_contact(best, b, top_y, float(shape[2]))
 				if hit.is_empty():
 					continue
-				_fall_hits.mark(hit[0], hit[1] - hit[2], hit[1] + hit[2], 1.0)
+				# the water a body catches runs off its sides: the faster it
+				# was falling, the harder it is thrown outward (m/s, then in
+				# ribbon widths: hit[2] is the radius in those). The body's
+				# top is round: its sides meet the water a radius lower.
+				var v_fall := maxf(9.81 * float(hit[0]), 1.5)
+				var out := clampf(0.08 * v_fall, 0.15, 0.6)
+				var rad := maxf(float(shape[2]), 0.01)
+				_fall_hits.mark(hit[0], hit[1] - hit[2], hit[1] + hit[2], 1.0,
+					out * float(hit[2]) / rad, rad / v_fall)
 				if contact == Vector3.INF or (hit[3] as Vector3).y > contact.y:
 					contact = hit[3]
 					contact_dir = _fall_line(best)[0][1]
