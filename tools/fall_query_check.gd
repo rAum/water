@@ -10,6 +10,7 @@ extends Node3D
 ## Without arguments it builds and bakes its own 2, 7 and 20 m falls. Options
 ## after `--`:
 ##   scene=res://a.tscn[,res://b.tscn]   check the falls of saved scenes instead
+##   volume=63 reach=0.3   give every fall this fall_volume and fall_reach
 ##   dump=/abs/file   write the query answers on ordinary river stretches
 ##   compare=/abs/file   fail unless they equal an earlier dump (run `dump`
 ##                       with the old addon, `compare` with the new one)
@@ -20,17 +21,23 @@ const CLEAR := 3.0         # metres from a fall where a stretch counts as ordina
 var _mgr: Node
 var _cam: Camera3D
 var _failed := 0
+var _volume := -1          # -1 = as the river has it
+var _reach := -1.0
 var _tri := {}             # water mesh -> TriangleMesh
 var _ordinary := PackedFloat64Array()
 
 
 func _ready() -> void:
 	_mgr = get_tree().root.get_node("WaterManager")
-	var o := {"scene": "", "dump": "", "compare": ""}
+	var o := {"scene": "", "dump": "", "compare": "", "volume": "", "reach": ""}
 	for a in OS.get_cmdline_user_args():
 		var at := a.find("=")
 		if at > 0:
 			o[a.substr(0, at)] = a.substr(at + 1)
+	if o["volume"] != "":
+		_volume = int(o["volume"])
+	if o["reach"] != "":
+		_reach = float(o["reach"])
 	if o["scene"] == "":
 		await _check("built-in falls", await _build())
 	else:
@@ -67,6 +74,12 @@ func _check(title: String, root: Node3D) -> void:
 		await get_tree().physics_frame
 	print("== ", title)
 	for r: WaterRiver in root.find_children("*", "WaterRiver", true, false):
+		if _volume >= 0:
+			r.fall_volume = _volume
+		if _reach >= 0.0:
+			r.fall_reach = _reach
+		for i in 3:
+			await get_tree().physics_frame      # the mesh is rebuilt
 		r._update_falls()
 		_sample_ordinary(r)
 		for f: Array in r._falls:
@@ -102,13 +115,29 @@ func _check_fall(r: WaterRiver, f: Array) -> void:
 		var bed := space.intersect_ray(PhysicsRayQueryParameters3D.create(above, above + Vector3.DOWN * 5.0, r.collision_mask))
 		if not bed.is_empty():
 			brink = maxf(brink, above.y - 1.0 - bed["position"].y)
-	var zones := {"front": [], "beside": [], "behind": [], "cave": [], "pool": []}
+	var zones := {"front": [], "beside": [], "behind": [], "cave": [], "sheet": [], "pool": []}
+	var shaped := r.fall_volume != 0 or r.fall_reach < 0.999
 	for yi in 12:
 		var y := lerpf(foot.y + WAVES, lip.y - 0.1, yi / 11.0)
 		var arc := run * sqrt(clampf((lip.y - y) / drop, 0.0, 1.0))
 		for across: float in [-0.8, -0.4, 0.0, 0.4, 0.8]:
 			for d: float in [0.4, 1.0, 2.0, 3.5, 5.0]:
 				zones["front"].append(_at(lip, dir, side, run + d, across * hw, y))
+			if shaped:
+				# the sheet is not on the curve's arc: where the mesh has it
+				var hits := _drawn_along(r, gt * _at(lip, dir, side, -0.5, across * hw, y), gt.basis * dir, run + 3.0)
+				if hits.size() >= 2 and y < lip.y - brink - 0.35:
+					var rear: float = hits[0] - 0.5
+					var front: float = hits[-1] - 0.5
+					zones["front"].append(_at(lip, dir, side, front + 0.6, across * hw, y))
+					if rear > 0.5:
+						zones["behind"].append(_at(lip, dir, side, rear - 0.4, across * hw, y))
+					if front - rear > 0.3 and absf(across) < 0.5 and y > foot.y + 1.0:
+						zones["sheet"].append(_at(lip, dir, side, (front + rear) * 0.5, across * hw, y))
+				if absf(across) < 0.5 and y < lip.y - brink - 1.0 and _open(gt * _at(lip, dir, side, 0.05, across * hw, y),
+						gt * _at(lip, dir, side, -0.6, across * hw, y), r.collision_mask):
+					zones["cave"].append(_at(lip, dir, side, -0.6, across * hw, y))
+				continue
 			# well behind the sheet, and in a hollow of the cliff under the lip
 			if absf(across) < 0.5:
 				var inner := lip.y - drop * pow(arc * 0.35 / run, 2.0) - brink - 0.35
@@ -131,19 +160,19 @@ func _check_fall(r: WaterRiver, f: Array) -> void:
 			zones["pool"].append(_at(lip, dir, side, run + d, across * hw, foot.y - 0.35))
 	var line := "  %s %.1f m:" % [r.get_parent().name, drop]
 	for z: String in zones:
-		var want: bool = z == "pool"
+		var want: bool = z in ["pool", "sheet"]
 		var bad := 0
 		var n := 0
 		var worst := Vector3.ZERO
 		for local: Vector3 in zones[z]:
 			var p := gt * local
 			# not within a hand of the sheet as it is drawn
-			if z == "behind" and _drawn_above(r, p) < 0.35:
+			if z == "behind" and not shaped and _drawn_above(r, p) < 0.35:
 				continue
 			if z in ["behind", "cave"] and _in_rock(p, r.collision_mask):
 				continue
 			# only where there is room to dive
-			if want and not _open(p + Vector3.UP * 0.3, p + Vector3.DOWN * 0.1, r.collision_mask):
+			if z == "pool" and not _open(p + Vector3.UP * 0.3, p + Vector3.DOWN * 0.1, r.collision_mask):
 				continue
 			n += 1
 			if _under(p) != want:
@@ -176,6 +205,24 @@ func _drawn_above(r: WaterRiver, p: Vector3) -> float:
 		if not hit.is_empty():
 			best = minf(best, c.to_global(hit["position"]).y - p.y)
 	return best
+
+
+## Metres along a level line at which it crosses the drawn water, in order.
+func _drawn_along(r: WaterRiver, from: Vector3, dir: Vector3, reach: float) -> Array:
+	var out := []
+	for c in r._chunks:
+		if not _tri.has(c.mesh):
+			_tri[c.mesh] = c.mesh.generate_triangle_mesh()
+		var at := 0.0
+		while at < reach:
+			var hit: Dictionary = _tri[c.mesh].intersect_ray(c.to_local(from + dir * at), c.global_basis.inverse() * dir)
+			if hit.is_empty():
+				break
+			at = from.distance_to(c.to_global(hit["position"])) + 0.002
+			if at < reach:
+				out.append(at)
+	out.sort()
+	return out
 
 
 func _open(from: Vector3, to: Vector3, mask: int) -> bool:

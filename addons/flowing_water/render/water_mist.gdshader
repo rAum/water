@@ -17,7 +17,9 @@ uniform sampler2D puff_tex : source_color, filter_linear_mipmap;
 uniform sampler2D depth_tex : hint_depth_texture, filter_nearest, repeat_disable;
 uniform vec3 sun_dir = vec3(0.3, 0.8, 0.2);      // towards the sun (world)
 uniform vec3 sun_color = vec3(1.0, 0.97, 0.9);   // colour x energy
-uniform vec3 sky_color = vec3(0.32, 0.38, 0.45);
+// (light from the whole sky and the ground around, scattered many times: all
+// but grey. The blue of the zenith alone turns the spray into smoke)
+uniform vec3 sky_color = vec3(0.365, 0.38, 0.395);
 uniform float soft_distance = 0.5;
 uniform float near_fade_start = 0.6;
 uniform float near_fade_end = 3.0;
@@ -33,6 +35,10 @@ void vertex() {
 		vec4(0.0, 0.0, length(MODEL_MATRIX[2].xyz), 0.0), vec4(0.0, 0.0, 0.0, 1.0));
 	MODELVIEW_MATRIX = VIEW_MATRIX * m;
 	MODELVIEW_NORMAL_MATRIX = mat3(MODELVIEW_MATRIX);
+	// every puff turned its own way: the same sprite upright many times over
+	// reads as a cauliflower
+	float turn = fract(float(INSTANCE_ID) * 0.61803) * TAU;
+	VERTEX.xy = mat2(vec2(cos(turn), sin(turn)), vec2(-sin(turn), cos(turn))) * VERTEX.xy;
 	// lighting per puff, not per pixel: the view direction to its centre
 	vec3 to_puff = normalize(MODEL_MATRIX[3].xyz - INV_VIEW_MATRIX[3].xyz);
 	float fwd = max(dot(to_puff, normalize(sun_dir)), 0.0);

@@ -29,6 +29,9 @@ const JUNCTION_REACH := 14.0
 ## the ribbon's margin and one row.
 const END_REACH := MARGIN + ROW_STEP
 
+## Furthest the water looks for a bank past its drawn width (m).
+const FILL_REACH := 4.0
+
 ## Half width in metres at each curve point.
 @export var widths: PackedFloat32Array = []:
 	set(v):
@@ -51,12 +54,53 @@ const END_REACH := MARGIN + ROW_STEP
 	set(v):
 		discharge = v
 		_mark_dirty()
+## Where the bed is wider than the drawn width (a plunge pool), the water
+## fills it level to the banks, up to FILL_REACH metres further on each side.
+## Off, or where there is no bank to hold it, the surface runs down to the bed
+## at the sides. Takes effect with the next bake.
+@export var fill_to_banks := true
 ## Rows steeper than this are waterfalls.
 @export_range(0.1, 2.0) var waterfall_threshold := 0.3:
 	set(v):
 		waterfall_threshold = v
 		_falls_valid = false
 		_mark_dirty()
+## How waterfalls show the volume of water they carry (experimental). With
+## none ticked a fall is a sheet as thick as its solid water alone.
+## Every option works from the flow per metre of width (discharge over the
+## width that reaches the brink) and the height fallen; no re-bake needed.
+## Break-up: the sheet whitens and tears by height against the break-up
+## length of that much water, not by fraction of the drop.
+## Air bulking: turbulence and entrained air widen the jet as it falls.
+## Ropes: the thickness gathers into ropes with hollows between them.
+## Gathering: a deep, narrow stream draws together into a column.
+## Impact: boil, churn, spray and mist scale with the power of the fall.
+## Pool behind: the pool runs on behind the fall, back to the rock.
+@export_flags("Break-up by height", "Air bulking", "Ropes", "Gathering", "Impact", "Pool behind") var fall_volume: int = 0:
+	set(v):
+		fall_volume = v
+		_fall_look_changed()
+## Scales the thickness of the falls when fall_volume is on (1 = physical).
+@export_range(0.25, 3.0) var fall_thickness := 1.0:
+	set(v):
+		fall_thickness = v
+		_fall_look_changed()
+## How far the falls are thrown from the cliff: 1 = an arc that lands on the
+## foot of the curve, 0 = straight down the rock face (and over its ledges).
+## Below 1 the pool fills the ground the fall no longer covers. The handle on
+## the orange line at the foot of a fall drags it; no re-bake needed.
+@export_range(0.0, 1.0, 0.01) var fall_reach := 1.0:
+	set(v):
+		fall_reach = clampf(v, 0.0, 1.0)
+		_fall_look_changed()
+## How much of the void between a fall and the rock behind it the water fills,
+## from the brink down to the pool (with fall_volume). It fills what that much
+## water can: a heavy fall lies against the rock, a trickle hangs free and a
+## cave stays open. 0 = never, 1 = physical guess, 3 = almost any gap.
+@export_range(0.0, 3.0, 0.05) var fall_fill := 1.0:
+	set(v):
+		fall_fill = maxf(v, 0.0)
+		_fall_look_changed()
 ## How hard the water turns back in the eddies behind rocks (next bake).
 ## 0 = only slack water there.
 @export_range(0.0, 1.5) var eddies := 1.0:
@@ -183,6 +227,17 @@ func _on_style_changed() -> void:
 	_apply_style()
 
 
+## The mesh and the spray carry the falls' volume: rebuild both.
+func _fall_look_changed() -> void:
+	if not is_node_ready():
+		return
+	_fall_lines.clear()
+	rebuild_mesh()
+	update_gizmos()
+	if not Engine.is_editor_hint():
+		_build_spray()
+
+
 func _mark_dirty() -> void:
 	_dirty = true
 	if Engine.is_editor_hint() and is_node_ready():
@@ -213,6 +268,32 @@ func _ensure_widths() -> void:
 
 
 func width_at_offset(offset: float) -> float:
+	return _drawn_width(offset) + _fill_at(offset)
+
+
+## What the last bake added to the drawn width to reach the banks.
+func _fill_at(offset: float) -> float:
+	if baked_segments.is_empty() or curve == null:
+		return 0.0
+	var seg := _segment_of(offset)
+	var data: WaterData = baked_segments[seg] if seg < baked_segments.size() else null
+	if data == null or data.row_fill.is_empty():
+		return 0.0
+	var fj := clampf((offset - _segment_range(seg).x) / ROW_STEP, 0.0, float(data.row_fill.size() - 1))
+	var j := mini(int(fj), data.row_fill.size() - 2)
+	var a := data.row_fill[j]
+	var b := data.row_fill[j + 1]
+	if _pool_behind() and absf(b - a) > 0.3:
+		# the step from the fall to its pool, which starts at the foot
+		if not _falls_valid:
+			_update_falls()
+		for f: Array in _falls:
+			if absf(offset - float(f[1])) < ROW_STEP * 1.5:
+				return b if offset >= float(f[1]) - 0.001 else a
+	return lerpf(a, b, fj - float(j))
+
+
+func _drawn_width(offset: float) -> float:
 	var n := curve.point_count
 	if n == 0 or widths.is_empty():
 		return 2.0
@@ -418,6 +499,8 @@ func rebuild_mesh() -> void:
 		if j != null and is_instance_valid(j) and j.has_method("refresh_cache"):
 			j.refresh_cache()
 
+	_fall_flows.clear()
+
 	# adaptive row positions: 0.5 m, 0.25 m above 15 % slope, 0.1 m on falls
 	var row_s := PackedFloat32Array()
 	var s := 0.0
@@ -435,6 +518,11 @@ func rebuild_mesh() -> void:
 			# at its own row: the brink runs across the ribbon at a slant, and
 			# only fine rows bend the sheet over it without a sawtooth
 			step = MESH_STEP_FALL
+		if _pool_behind():
+			# the sheet ends and the pool begins exactly at the foot
+			for fl: Array in _falls:
+				if s < float(fl[1]) - 0.001 and s + step > float(fl[1]):
+					step = float(fl[1]) - s
 		s = minf(s + step, length)
 		row_s.append(s)
 
@@ -519,7 +607,28 @@ static func add_still_surface(mesh: ArrayMesh, arrays: Array) -> void:
 
 func _build_chunk(row_s: PackedFloat32Array, first: int, last: int) -> void:
 	var ax := cells_across + 1
-	var rows := last - first + 1
+	# the rows to build: [s, 0 = on the ribbon, 1 = foot of a fall, 2 = the
+	# skirt that takes its boil under the pool's surface]
+	var plan := []
+	# With a pool behind the fall the sheet is a piece of its own that plunges
+	# into the pool: no quads after these rows.
+	var cut := {}
+	var pools := []            # [first pool row, fall]
+	var behind := _pool_behind()
+	for n in range(first, last + 1):
+		plan.append([row_s[n], 0])
+		if not behind or n == first:
+			continue
+		for fl: Array in _falls:
+			if absf(row_s[n] - float(fl[1])) < 0.002:
+				plan.pop_back()
+				plan.append([row_s[n], 1])
+				plan.append([row_s[n], 2])
+				if n < last or row_s[n] < curve.get_baked_length() - 0.3:
+					cut[plan.size() - 1] = true
+					pools.append([plan.size(), fl])
+					plan.append([row_s[n], 0])
+	var rows := plan.size()
 	var pos := PackedVector3Array()
 	var nrm := PackedVector3Array()
 	var tan := PackedFloat32Array()
@@ -532,6 +641,10 @@ func _build_chunk(row_s: PackedFloat32Array, first: int, last: int) -> void:
 	# (1 where a fall lands, fading downstream) churns the pool under it
 	var flight := PackedFloat32Array()
 	flight.resize(ax * rows * 4)
+	# CUSTOM1, falls with fall_volume: (flow per metre of width in m^2/s,
+	# metres fallen / break-up length, solid thickness, widening by air)
+	var volume := PackedFloat32Array()
+	volume.resize(ax * rows * 4)
 	pos.resize(ax * rows)
 	nrm.resize(ax * rows)
 	tan.resize(ax * rows * 4)
@@ -541,6 +654,13 @@ func _build_chunk(row_s: PackedFloat32Array, first: int, last: int) -> void:
 	# sheet thickness per vertex (0 = not in the air) and which rows fall
 	var thick := PackedFloat32Array()
 	thick.resize(ax * rows)
+	# how far the back reaches on to fill the void between it and the rock
+	var fills := PackedVector3Array()
+	fills.resize(ax * rows)
+	# what a rock or a pond leaves of the water, whatever the flow (0..1)
+	var clear := PackedFloat32Array()
+	clear.resize(ax * rows)
+	clear.fill(1.0)
 	var row_air := PackedByteArray()
 	row_air.resize(rows)
 	var state := PackedByteArray()     # per vertex: 1 = in the air, 2 = landed
@@ -553,8 +673,11 @@ func _build_chunk(row_s: PackedFloat32Array, first: int, last: int) -> void:
 	if is_inside_tree() and get_world_3d() != null:
 		space = get_world_3d().direct_space_state
 	for r in rows:
-		var s := row_s[first + r]
-		var f := frame_at(s)
+		var s: float = plan[r][0]
+		var kind: int = plan[r][1]
+		# (rows are stored as 32 bit floats: the foot's own row must not count
+		# as the last of the fall)
+		var f := frame_at(s + (0.002 if behind else 0.0))
 		# where this river runs into or out of a pond, the ribbon cross-fades
 		# with the pond's surface (only over it) and rides just above it
 		var junction: Node = null
@@ -576,7 +699,7 @@ func _build_chunk(row_s: PackedFloat32Array, first: int, last: int) -> void:
 		# knows where each column's bed drops away (its brink can lie upstream
 		# of the lip) and how far its speed throws it, so every column gets its
 		# own free-fall arc.
-		var fall := _fall_near(s)
+		var fall := _fall_near(s + (0.002 if behind else 0.0))
 		var data: WaterData = baked_segments[seg] if seg < baked_segments.size() else null
 		var has_cols := data != null and data.fall_lead.size() == data.cells_across * data.rows \
 			and data.fall_sheet.size() == data.fall_lead.size() \
@@ -602,6 +725,43 @@ func _build_chunk(row_s: PackedFloat32Array, first: int, last: int) -> void:
 				row_throw[i] = clampf(data.sample_array(data.fall_throw, fi0, jn0), 0.4, 1.0)
 			row_lead = _smooth_across(row_lead, 3)
 			row_throw = _smooth_across(row_throw, 9)
+		# With a volume, the sheet's front stands out from its arc by the air
+		# it took in. The pool rows past the foot are pushed along with it, less
+		# and less, so the ribbon stays in one piece and never folds.
+		var shaped := fall_volume != 0 or behind
+		var vol_fall := fall if shaped else []
+		if shaped and fall.is_empty():
+			vol_fall = _fall_above(s + (0.002 if behind else 0.0))
+		var flow: Dictionary = _fall_flow(vol_fall) if not vol_fall.is_empty() else {}
+		if not flow.is_empty():
+			if fall.is_empty():
+				along = float(vol_fall[5]) + s - float(vol_fall[1])
+				row_lead = flow["lead"]
+			elif has_cols:
+				# Thick water falls as one body: every column still leaves the
+				# rock at its own brink, but they all land on one line (columns
+				# that land early draw a skirt of white down the fall's sides).
+				for i in ax:
+					row_throw[i] = 1.0 + maxf(row_lead[i], 0.0) / float(fall[5])
+					if behind:
+						row_throw[i] = maxf(1.0 + row_lead[i] / float(fall[5]), 0.1)
+		# the pool below: whole, whatever the fall above it does
+		var pool_fall := []
+		if behind and kind == 0 and fall.is_empty() and not vol_fall.is_empty():
+			pool_fall = vol_fall
+			flow = {}
+			if s < float(pool_fall[1]) + POOL_START:
+				# (the bake's last falling rows reach into the first ones)
+				v = _pool_v(pool_fall, seg_range)
+		if behind and not flow.is_empty() and (kind != 0 or s > float(fall[0])):
+			# the sheet is as wide as the lip it came over, not as the pool
+			hw = width_at_offset(vol_fall[0]) + MARGIN
+			if fall_volume == 0:
+				# (the last rows of the baked fall already hold the pool, whose
+				# depth and waves would swell the sheet)
+				v = (lerpf(vol_fall[0], s, 0.7) - seg_range.x) / maxf(seg_range.y - seg_range.x, 0.001)
+		if kind == 2:
+			v = _pool_v(vol_fall, seg_range)
 		for i in ax:
 			var u := float(i) / float(ax - 1)
 			var d := -hw + u * 2.0 * hw
@@ -613,7 +773,11 @@ func _build_chunk(row_s: PackedFloat32Array, first: int, last: int) -> void:
 			var t_fl := 0.0
 			var spd := v0
 			var fallen_v := 0.0
-			var plunge := _plunge_at(s)
+			var push := 0.0        # metres the front stands out downstream
+			var squeeze := 1.0     # how far the column has drawn together
+			var plunge := _plunge_at(s) if pool_fall.is_empty() \
+				else _pool_churn(pool_fall, float(pool_fall[5]) + s - float(pool_fall[1]), d)
+			var bend := Vector3.ZERO      # tangent of a shaped fall
 			if not fall.is_empty():
 				var lead := 0.0
 				var throw := 1.0
@@ -628,8 +792,13 @@ func _build_chunk(row_s: PackedFloat32Array, first: int, last: int) -> void:
 				# holes in the river), but where the water goes over the
 				# edge that fill would be drawn as a white film across the
 				# rock's lower ledges.
+				if not flow.is_empty() and x > 0.0:
+					# (with one landing line the baked mask no longer fits
+					# near the foot: there is water where there is flow)
+					wet = minf(smoothstep(0.02, 0.2, float(flow["q"][i]) / float(flow["mean"])), 1.0)
 				if has_cols and x > -0.25 and data.obstacle.size() == data.cells_across * data.rows:
-					wet *= 1.0 - smoothstep(0.35, 0.8, _sample_bytes(data, data.obstacle, fi, fj))
+					clear[p] = 1.0 - smoothstep(0.35, 0.8, _sample_bytes(data, data.obstacle, fi, fj))
+					wet *= clear[p]
 				var run: float = float(fall[5]) * throw
 				var drop: float = float(fall[2]) - float(fall[3])
 				if s > fall[0]:
@@ -663,15 +832,80 @@ func _build_chunk(row_s: PackedFloat32Array, first: int, last: int) -> void:
 					fallen_v = drop
 					spd = sqrt(v0 * v0 + 19.62 * drop)
 					t_fl = sqrt(2.0 * drop / 9.81) + (x - run) / spd
-					plunge = exp(-(x - run) / PLUNGE_REACH)
+					plunge = exp(-(x - run) / _plunge_reach(fall))
 					# landed already: pool at the foot of the fall
 					y = fall[3]
 					slope = 0.0
+			if kind != 0:
+				# the foot of the sheet, and its skirt
+				state[p] = 1 + kind
+				wet = minf(smoothstep(0.02, 0.2, float(flow["q"][i]) / float(flow["mean"])), 1.0)
+				y = float(vol_fall[3])
+				slope = 0.0
+				plunge = 1.0
+				fallen_v = float(vol_fall[2]) - y
+				spd = sqrt(v0 * v0 + 19.62 * fallen_v)
+				t_fl = sqrt(2.0 * fallen_v / 9.81) + (0.05 if kind == 2 else 0.0)
+			if not flow.is_empty() and fall_volume != 0:
+				var q: float = flow["q"][i]
+				var vdrop: float = float(vol_fall[2]) - float(vol_fall[3])
+				var x := along + (row_lead[i] if not row_lead.is_empty() else 0.0)
+				var past := along - float(vol_fall[5])
+				if row_lead.is_empty() or row_lead[i] < 0.0:
+					past = x - float(vol_fall[5])
+				if kind != 0:
+					past = 0.0
+				if past < 0.0:
+					squeeze = _fall_squeeze(flow, fallen_v)
+					var body := _fall_body(q, fallen_v)
+					body.x /= squeeze
+					if state[p] == 1:
+						th = maxf(body.x + body.y, 0.0) + _brink_fill(flow, i, fallen_v)
+						push = body.y * FRONT_SHARE
+						volume[p * 4] = q
+						volume[p * 4 + 1] = fallen_v / _breakup_length(q)
+						volume[p * 4 + 2] = body.x
+						volume[p * 4 + 3] = body.y
+				else:
+					squeeze = lerpf(1.0, _fall_squeeze(flow, vdrop), exp(-past / 1.2))
+					var body := _fall_body(q, vdrop)
+					push = body.y * FRONT_SHARE
+					# (the foot of the sheet is the first pool row: it still
+					# carries the fall's volume, or the boil would thin out)
+					volume[p * 4] = q
+					volume[p * 4 + 1] = vdrop / _breakup_length(q)
+					volume[p * 4 + 2] = body.x / squeeze
+					volume[p * 4 + 3] = body.y
+					if state[p] == 2:
+						fills[p] = dir * -_void_fill(flow, i, 1.0)
+					if push > 0.001:
+						push *= exp(-past / (2.0 * push))
+			if behind and not flow.is_empty() and (state[p] == 1 or kind != 0):
+				# from where the curve has the column to where it really falls
+				var lead_i: float = row_lead[i] if not row_lead.is_empty() else 0.0
+				var at := _path_at(flow, i, ft if kind == 0 else 1.0)
+				push += at.x - (along + lead_i)
+				if fall_volume == 0 and kind == 0:
+					th = maxf(_fall_body(flow["q"][i], fallen_v).x / fall_thickness, 0.035) * wet
+				if kind == 0:
+					bend = dir * at.y + Vector3.DOWN * (2.0 * ft * (float(vol_fall[2]) - float(vol_fall[3])))
+				elif kind == 2:
+					push += 0.3 + 0.2 * (volume[p * 4 + 2] + volume[p * 4 + 3])
+					y -= 0.12
 			var t3 := (dir + Vector3.DOWN * slope).normalized()
+			if bend.length_squared() > 0.0001:
+				t3 = bend.normalized()
 			var n3 := side.cross(t3).normalized()
-			if n3.y < 0.0:
+			# (a sheet that falls straight down has no up side: its front is
+			# the one that faces downstream)
+			if (n3.dot(dir) if bend.length_squared() > 0.0001 else n3.y) < 0.0:
 				n3 = -n3
-			pos[p] = Vector3(c.x, y, c.z) + side * d
+			if state[p] == 1 and not flow.is_empty() and fall_volume != 0:
+				# (at the height of the back itself, which is offset from the
+				# front along its normal)
+				var low := (float(vol_fall[2]) - (y - n3.y * th)) / (float(vol_fall[2]) - float(vol_fall[3]))
+				fills[p] = dir * -_void_fill(flow, i, sqrt(clampf(low, 0.0, 1.0)))
+			pos[p] = Vector3(c.x, y, c.z) + side * (d * squeeze) + dir * push
 			nrm[p] = n3
 			tan[p * 4] = t3.x
 			tan[p * 4 + 1] = t3.y
@@ -686,20 +920,28 @@ func _build_chunk(row_s: PackedFloat32Array, first: int, last: int) -> void:
 			flight[p * 4 + 3] = plunge * wet
 			# in the air the ribbon only exists where there is water: red
 			# fades it out past the edges of the sheet
+			# (where the void behind it is filled the front is whole until it
+			# meets the back: through a faded edge the eye would look in)
+			if (state[p] == 1 or kind == 1) and flow.has("whole"):
+				wet = maxf(wet, clear[p] * flow["whole"][i])
 			col[p] = Color(wet, 0.0, ft)
 			# A sheet whose arc meets a rock (one standing in the pool under
 			# the fall) breaks on it: it ends there instead of skimming a
 			# finger above the rock's top, where its white would show as
 			# slivers on the stone.
-			if state[p] == 1 and ft > 0.2 and space != null:
+			# (one that keeps to the rock runs over it instead)
+			if state[p] == 1 and ft > 0.2 and space != null and fall_reach > 0.999:
 				var wp := gt * pos[p]
 				var ray := PhysicsRayQueryParameters3D.create(
 					wp + Vector3.UP * 0.6, wp + Vector3.DOWN * 4.0, collision_mask)
 				var hit := space.intersect_ray(ray)
 				if not hit.is_empty():
-					col[p].r *= smoothstep(0.04, 0.2, wp.y - (hit["position"] as Vector3).y)
+					var over := smoothstep(0.04, 0.2, wp.y - (hit["position"] as Vector3).y)
+					clear[p] *= over
+					col[p].r *= over
 			if junction != null:
 				var jw: Vector2 = junction.overlap_weights(gt * pos[p], hw - absf(d))
+				clear[p] *= jw.x
 				col[p].r *= jw.x
 				col[p].g = jw.y
 			p += 1
@@ -715,6 +957,9 @@ func _build_chunk(row_s: PackedFloat32Array, first: int, last: int) -> void:
 				continue
 			if (r > 0 and state[q - ax] == 1) or (i > 0 and state[q - 1] == 1) \
 					or (i < ax - 1 and state[q + 1] == 1):
+				# (no foot under a column that carries no water)
+				if fall_volume != 0 and r > 0 and state[q - ax] == 1 and col[q - ax].r < 0.3:
+					continue
 				col[q].b = 1.0
 				# where the sheet hits the pool: spray and mist rise here
 				if col[q].r > 0.3:
@@ -726,12 +971,38 @@ func _build_chunk(row_s: PackedFloat32Array, first: int, last: int) -> void:
 	# and a lower one behind it. The sheet is as thick as the flow at the
 	# brink and thins as it speeds up (thickness x speed stays constant); at
 	# its side edges the thickness runs out, so the two surfaces close.
+	var idx := PackedInt32Array()
+	# the pool behind a fall, drawn before the fall itself
+	for pl: Array in pools:
+		var pr: int = pl[0]
+		var grid := _pool_pocket(pl[1], pos.slice(pr * ax, pr * ax + ax), space, gt)
+		var n_back: int = grid.size() / ax
+		var base := pos.size()
+		var foot_s: float = plan[pr][0]
+		var seg_range := _segment_range(_segment_of(foot_s))
+		for n in n_back:
+			for i in ax:
+				var src := pr * ax + i
+				var at: Vector3 = grid[n * ax + i]
+				var k := at.distance_to(pos[src])
+				pos.append(at)
+				nrm.append(nrm[src])
+				tan.append_array([tan[src * 4], tan[src * 4 + 1], tan[src * 4 + 2], tan[src * 4 + 3]])
+				uv.append(Vector2(uv[src].x, _pool_v(pl[1], seg_range, k)))
+				uv2.append(uv2[src] - Vector2(0.0, k))
+				col.append(Color(col[src].r, col[src].g, 0.0))
+				flight.append_array([0.0, flight[src * 4 + 1], 0.0,
+					_pool_churn(pl[1], float(pl[1][5]) - k, uv2[src].x)])
+				volume.append_array([0.0, 0.0, 0.0, 0.0])
+		for n in n_back - 1:
+			for i in ax - 1:
+				var a := base + n * ax + i
+				idx.append_array([a, a + ax, a + 1, a + 1, a + ax, a + ax + 1])
 	var back_first := -1
 	var back_rows := PackedInt32Array()
 	for r in rows:
 		if row_air[r] == 1 or (r + 1 < rows and row_air[r + 1] == 1) or (r > 0 and row_air[r - 1] == 1):
 			back_rows.append(r)
-	var idx := PackedInt32Array()
 	if back_rows.size() >= 2:
 		back_first = pos.size()
 		for br in back_rows.size():
@@ -740,22 +1011,62 @@ func _build_chunk(row_s: PackedFloat32Array, first: int, last: int) -> void:
 				var src := r * ax + i
 				# (never exactly in the upper surface: the two would fight
 				# for the same depth and tear a crack along the brink)
-				pos.append(pos[src] - nrm[src] * maxf(thick[src], 0.02))
-				nrm.append(-nrm[src])
+				if fall_volume != 0 and state[src] == 2 and col[src].b > 0.999 and r > 0:
+					# the back of a thick body lands too, as far behind its
+					# front as it is thick, and runs on down: into the pool behind
+					# it, or to the bed when there is none
+					var back_dir := Vector3(tan[src * 4], 0.0, tan[src * 4 + 2]).normalized()
+					pos.append(pos[src] - back_dir * (volume[src * 4 + 2] + volume[src * 4 + 3])
+						+ fills[src] + Vector3.DOWN * (0.2 if behind else 1.2))
+					nrm.append(-nrm[src - ax])
+				else:
+					# (the back of a thick body starts at the surface itself: from
+					# beside the fall a step there is a slit to the rock behind)
+					var step := 0.002 if fall_volume != 0 and state[src] == 0 else 0.02
+					pos.append(pos[src] - nrm[src] * maxf(thick[src], step) + fills[src])
+					nrm.append(-nrm[src])
 				tan.append_array([tan[src * 4], tan[src * 4 + 1], tan[src * 4 + 2], tan[src * 4 + 3]])
 				uv.append(uv[src])
-				uv2.append(uv2[src])
+				# (metres back along its side count as metres across, or the
+				# strands would be drawn out from the front to the rock)
+				uv2.append(uv2[src] - Vector2(signf(uv2[src].x) * fills[src].length(), 0.0))
 				flight.append_array([flight[src * 4], flight[src * 4 + 1], flight[src * 4 + 2], 0.0])
+				volume.append_array([volume[src * 4], volume[src * 4 + 1], volume[src * 4 + 2], volume[src * 4 + 3]])
 				# alpha 0 marks the lower surface
-				col.append(Color(col[src].r, col[src].g, col[src].b, 0.0))
+				var there := col[src].r
+				if fall_volume != 0 and state[src] == 1:
+					# (the side of a thick body is there as far out as it has
+					# any thickness, even where little water still flows)
+					there = maxf(there, clear[src] * smoothstep(0.02, 0.1, thick[src]))
+				col.append(Color(there, col[src].g, col[src].b, 0.0))
+		# A thick body bends over the brink tighter than it is thick: offset
+		# from its front, its back would fold over itself there. Each row's
+		# back lies no further out and no lower than the next one's.
+		if fall_volume != 0:
+			for br in range(back_rows.size() - 2, -1, -1):
+				if back_rows[br + 1] != back_rows[br] + 1:
+					continue
+				for i in ax:
+					var src := back_rows[br] * ax + i
+					if state[src] != 1 or state[src + ax] != 1:
+						continue
+					var a := back_first + br * ax + i
+					var out := Vector3(tan[src * 4], 0.0, tan[src * 4 + 2])
+					if out.length_squared() < 0.0001:
+						continue
+					out = out.normalized()
+					pos[a] -= out * maxf((pos[a] - pos[a + ax]).dot(out), 0.0)
+					pos[a].y = maxf(pos[a].y, pos[a + ax].y)
 		# the lower surface is drawn first, the upper one over it
-		for br in back_rows.size() - 1:
-			if back_rows[br + 1] != back_rows[br] + 1:
-				continue
-			for i in ax - 1:
+		for i in _middle_out(ax - 1):
+			for br in back_rows.size() - 1:
+				if back_rows[br + 1] != back_rows[br] + 1:
+					continue
 				# only where the sheet has thickness: a lower surface lying
 				# in the upper one would hide it
 				var q := back_rows[br] * ax + i
+				if behind and _dry_quad(col, state, q, q + 1, q + ax, q + ax + 1):
+					continue
 				if thick[q] <= 0.0 and thick[q + 1] <= 0.0 and thick[q + ax] <= 0.0 and thick[q + ax + 1] <= 0.0:
 					continue
 				var a := back_first + br * ax + i
@@ -764,16 +1075,17 @@ func _build_chunk(row_s: PackedFloat32Array, first: int, last: int) -> void:
 				else:
 					idx.append_array([a, a + 1, a + ax, a + 1, a + ax + 1, a + ax])
 	var back_idx := idx.duplicate()
-	for r in rows - 1:
-		for i in ax - 1:
-			var a := r * ax + i
-			# split each quad along the diagonal whose ends lie at the more
-			# similar height: across a slanted brink that diagonal follows the
-			# bend, and the quad does not fold into a tooth
-			if absf(pos[a].y - pos[a + ax + 1].y) < absf(pos[a + 1].y - pos[a + ax].y) - 0.002:
-				idx.append_array([a, a + ax, a + ax + 1, a, a + ax + 1, a + 1])
-			else:
-				idx.append_array([a, a + ax, a + 1, a + 1, a + ax, a + ax + 1])
+	for quad in _quad_order(_draw_order(rows, cut), ax - 1, row_air):
+		var a := quad.x * ax + quad.y
+		if behind and _dry_quad(col, state, a, a + 1, a + ax, a + ax + 1):
+			continue
+		# split each quad along the diagonal whose ends lie at the more
+		# similar height: across a slanted brink that diagonal follows the
+		# bend, and the quad does not fold into a tooth
+		if absf(pos[a].y - pos[a + ax + 1].y) < absf(pos[a + 1].y - pos[a + ax].y) - 0.002:
+			idx.append_array([a, a + ax, a + ax + 1, a, a + ax + 1, a + 1])
+		else:
+			idx.append_array([a, a + ax, a + 1, a + 1, a + ax, a + ax + 1])
 	var arrays := []
 	arrays.resize(Mesh.ARRAY_MAX)
 	arrays[Mesh.ARRAY_VERTEX] = pos
@@ -784,10 +1096,14 @@ func _build_chunk(row_s: PackedFloat32Array, first: int, last: int) -> void:
 	arrays[Mesh.ARRAY_COLOR] = col
 	arrays[Mesh.ARRAY_CUSTOM0] = flight
 	arrays[Mesh.ARRAY_INDEX] = idx
+	var format := Mesh.ARRAY_CUSTOM_RGBA_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT
+	if fall_volume != 0:
+		arrays[Mesh.ARRAY_CUSTOM1] = volume
+		format |= Mesh.ARRAY_CUSTOM_RGBA_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM1_SHIFT
 	var mesh := ArrayMesh.new()
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays, [],
-		_chunk_lods(pos, col, flight, row_air, rows, ax, back_idx),
-		Mesh.ARRAY_CUSTOM_RGBA_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT)
+		_chunk_lods(pos, col, flight, row_air, rows, ax, back_idx, cut, state if behind else PackedByteArray()),
+		format)
 	var mi := MeshInstance3D.new()
 	mi.mesh = mesh
 	mi.material_override = _material
@@ -819,14 +1135,15 @@ const LOD_ERROR_FLOOR := 0.06       # x stride
 ## lower surface. Each level's error is the furthest any dropped vertex
 ## lies from the coarse surface, so distant water switches without a crack.
 func _chunk_lods(pos: PackedVector3Array, col: PackedColorArray, flight: PackedFloat32Array,
-		row_air: PackedByteArray, rows: int, ax: int, back_idx: PackedInt32Array) -> Dictionary:
+		row_air: PackedByteArray, rows: int, ax: int, back_idx: PackedInt32Array,
+		cut: Dictionary = {}, state := PackedByteArray()) -> Dictionary:
 	var lods := {}
 	if rows < 3 or ax < 3:
 		return lods
 	var special := PackedByteArray()
 	special.resize(rows)
 	for r in rows:
-		var keep := row_air[r] == 1 or (r > 0 and row_air[r - 1] == 1) or (r + 1 < rows and row_air[r + 1] == 1)
+		var keep := cut.has(r) or cut.has(r - 1) or row_air[r] == 1 or (r > 0 and row_air[r - 1] == 1) or (r + 1 < rows and row_air[r + 1] == 1)
 		if not keep:
 			for i in ax:
 				var q := r * ax + i
@@ -873,21 +1190,82 @@ func _chunk_lods(pos: PackedVector3Array, col: PackedColorArray, flight: PackedF
 				var e := pos[r0 * ax + ax - 1].lerp(pos[r1 * ax + ax - 1], tr)
 				err = maxf(err, pos[r * ax + ax - 1].distance_to(e))
 		var idx := back_idx.duplicate()
-		for k in kr.size() - 1:
-			for m in kc.size() - 1:
-				var a := kr[k] * ax + kc[m]
-				var b := kr[k] * ax + kc[m + 1]
-				var c := kr[k + 1] * ax + kc[m]
-				var d := kr[k + 1] * ax + kc[m + 1]
-				# same diagonal choice as the full grid
-				if absf(pos[a].y - pos[d].y) < absf(pos[b].y - pos[c].y) - 0.002:
-					idx.append_array([a, c, d, a, d, b])
-				else:
-					idx.append_array([a, c, b, b, c, d])
+		var kcut := {}
+		var kair := PackedByteArray()
+		for k in kr.size():
+			kair.append(row_air[kr[k]])
+			if cut.has(kr[k]):
+				kcut[k] = true
+		for quad in _quad_order(_draw_order(kr.size(), kcut), kc.size() - 1, kair):
+			var a := kr[quad.x] * ax + kc[quad.y]
+			var b := kr[quad.x] * ax + kc[quad.y + 1]
+			var c := kr[quad.x + 1] * ax + kc[quad.y]
+			var d := kr[quad.x + 1] * ax + kc[quad.y + 1]
+			if not state.is_empty() and _dry_quad(col, state, a, b, c, d):
+				continue
+			# same diagonal choice as the full grid
+			if absf(pos[a].y - pos[d].y) < absf(pos[b].y - pos[c].y) - 0.002:
+				idx.append_array([a, c, d, a, d, b])
+			else:
+				idx.append_array([a, c, b, b, c, d])
 		var key := maxf(maxf(err, LOD_ERROR_FLOOR * float(st)), prev_key * 1.05 + 0.001)
 		lods[key] = idx
 		prev_key = key
 	return lods
+
+
+## Rows of quads in the order they are drawn: past a cut (the foot of a fall)
+## lies the pool, which must be there before the sheet is drawn over it.
+static func _draw_order(rows: int, cut: Dictionary) -> PackedInt32Array:
+	var out := PackedInt32Array()
+	var end := rows - 1
+	for r in range(rows - 2, -1, -1):
+		if cut.has(r):
+			out.append_array(range(r + 1, end))
+			end = r
+	out.append_array(range(0, end))
+	return out
+
+
+## Columns from the middle of the ribbon to its sides.
+static func _middle_out(cols: int) -> PackedInt32Array:
+	var out := PackedInt32Array()
+	for i in range(cols / 2, cols):
+		out.append(i)
+	for i in range(cols / 2 - 1, -1, -1):
+		out.append(i)
+	return out
+
+
+## Quads (row, column) in the order they are drawn. A falling sheet fades out
+## at its sides but writes depth there all the same, and seen from beside the
+## fall its side stands in front of the rest. So the rows in the air are drawn
+## from the middle out: whichever side is the near one comes last, over the
+## water behind it.
+static func _quad_order(row_order: PackedInt32Array, cols: int, air: PackedByteArray) -> Array[Vector2i]:
+	var out: Array[Vector2i] = []
+	var n := 0
+	while n < row_order.size():
+		var run := n
+		while run < row_order.size() and (air[row_order[run]] == 1 or air[row_order[run] + 1] == 1):
+			run += 1
+		if run == n:
+			for i in cols:
+				out.append(Vector2i(row_order[n], i))
+			n += 1
+			continue
+		for i in _middle_out(cols):
+			for k in range(n, run):
+				out.append(Vector2i(row_order[k], i))
+		n = run
+	return out
+
+
+## A quad of a fall without water: invisible, but it would still write depth
+## and cut a hole into the pool behind it.
+static func _dry_quad(col: PackedColorArray, state: PackedByteArray, a: int, b: int, c: int, d: int) -> bool:
+	return state[a] != 0 and state[b] != 0 and state[c] != 0 and state[d] != 0 \
+		and col[a].r < 0.02 and col[b].r < 0.02 and col[c].r < 0.02 and col[d].r < 0.02
 
 
 ## Bilinear sample of a per-cell byte mask (0/1) as a float.
@@ -929,9 +1307,540 @@ func _plunge_at(s: float) -> float:
 	if not _falls_valid:
 		_update_falls()
 	for f: Array in _falls:
-		if s >= f[1] and s < f[1] + PLUNGE_REACH * 4.0:
-			return exp(-(s - f[1]) / PLUNGE_REACH)
+		var reach := _plunge_reach(f)
+		if s >= f[1] and s < f[1] + reach * 4.0:
+			return exp(-(s - f[1]) / reach)
 	return 0.0
+
+
+# ------------------------------------------------------- volume of the falls --
+
+## Bits of fall_volume.
+enum FallVolume { BREAKUP = 1, BULKING = 2, ROPES = 4, GATHER = 8, IMPACT = 16, POOL = 32 }
+
+## Share of the widening that goes to the front of the sheet (the rest is
+## behind it, against the rock).
+const FRONT_SHARE := 0.6
+## Turbulence at the brink: widening per root of head, for 1 m^2/s.
+const BULK_TURBULENCE := 0.065
+
+# lip s of a fall -> what _fall_flow found for it
+var _fall_flows: Dictionary = {}
+
+
+## The flow over a fall, per mesh column: q (m^2/s; the baked profile at the
+## brink, scaled so the columns add up to the river's discharge), the lead of
+## the columns, and the mean flow and wet width.
+func _fall_flow(fall: Array) -> Dictionary:
+	var key: float = fall[0]
+	if _fall_flows.has(key):
+		return _fall_flows[key]
+	var ax := cells_across + 1
+	var q := PackedFloat32Array()
+	q.resize(ax)
+	var lead := PackedFloat32Array()
+	var depth := PackedFloat32Array()      # of the river at the brink
+	depth.resize(ax)
+	var seg := _segment_of(fall[0])
+	var data: WaterData = baked_segments[seg] if seg < baked_segments.size() else null
+	var half := width_at_offset(fall[0])
+	var full := half + MARGIN
+	if data != null and data.fall_sheet.size() == data.cells_across * data.rows \
+			and data.cells_across == cells_across and data.fall_lead.size() == data.fall_sheet.size():
+		var start := _segment_range(seg).x
+		var j0 := clampi(int((float(fall[0]) - start) / ROW_STEP), 0, data.rows - 1)
+		var j1 := clampi(int((float(fall[1]) - start) / ROW_STEP), j0, data.rows - 1)
+		var mid := float((j0 + j1) / 2)
+		lead.resize(ax)
+		for i in ax:
+			var fi := float(i) / float(ax - 1) * float(cells_across) - 0.5
+			var ci := clampi(roundi(fi), 0, cells_across - 1)
+			# (the most the column carries anywhere on the way down: the
+			# bake slows the last rows before the pool)
+			for j in range(j0, j1 + 1):
+				var k := j * cells_across + ci
+				q[i] = maxf(q[i], data.fall_sheet[k] * data.vel_along[k])
+			lead[i] = data.sample_array(data.fall_lead, fi, mid)
+			depth[i] = maxf(data.sample_array(data.depth, fi, float(j0)), 0.0)
+		depth = _smooth_across(depth, 2)
+		lead = _smooth_across(lead, 3)
+		q = _smooth_across(q, 2)
+	else:
+		for i in ax:
+			var d := absf(float(i) / float(ax - 1) * 2.0 - 1.0) * full
+			q[i] = 1.0 - smoothstep(half - 0.6, half, d)
+	# the last columns close the body: its front and back meet there
+	for i in 6:
+		q[i] *= smoothstep(0.0, 6.0, float(i))
+		q[ax - 1 - i] *= smoothstep(0.0, 6.0, float(i))
+		depth[i] *= smoothstep(0.0, 6.0, float(i))
+		depth[ax - 1 - i] *= smoothstep(0.0, 6.0, float(i))
+	var dx := 2.0 * full / float(ax - 1)
+	var sum := 0.0
+	var top := 0.0
+	for v in q:
+		sum += v * dx
+		top = maxf(top, v)
+	var wet := 0.0
+	for i in ax:
+		wet += dx if q[i] > top * 0.2 else 0.0
+		q[i] *= maxf(discharge, 0.0) / maxf(sum, 0.0001)
+	wet = maxf(wet, 0.1)
+	var out := {"q": q, "lead": lead, "depth": depth, "wet": wet, "mean": maxf(discharge, 0.0) / wet, "fall": fall}
+	_fall_flows[key] = out
+	return out
+
+
+## Thickness of a falling jet that carries q (m^2/s), after `fallen` metres:
+## x = its solid water (0.715 of critical depth at the brink, then thinning
+## as it speeds up), y = how far turbulence and air have widened it. The
+## widening grows with both the height and the flow: the form is the one
+## used for overflow nappes (gravity thickness + turbulent spread), the
+## coefficient is set by eye.
+func _fall_body(q: float, fallen: float) -> Vector2:
+	if q <= 0.0001:
+		return Vector2.ZERO
+	var yc := pow(q * q / 9.81, 1.0 / 3.0)
+	var vb := q / (0.715 * yc)
+	var core := q / sqrt(vb * vb + 19.62 * maxf(fallen, 0.0))
+	var spread := 0.0
+	if fall_volume & FallVolume.BULKING:
+		var head := 1.5 * yc
+		spread = 4.0 * BULK_TURBULENCE * pow(q, 0.43) * sqrt(head) * (sqrt(head + maxf(fallen, 0.0)) - sqrt(head))
+	return Vector2(core, spread) * fall_thickness
+
+
+## Extra thickness at the top of a falling column: it leaves the rock as deep
+## as the river stands there and only then thins to the jet of _fall_body().
+## (Without it a heavy fall floats over the edge of its bed, hollow below.)
+func _brink_fill(flow: Dictionary, i: int, fallen: float) -> float:
+	var extra: float = flow["depth"][i] - _fall_body(flow["q"][i], 0.0).x
+	if extra < 0.01:
+		return 0.0
+	# (it thins faster than the column falls: the back rises off the edge of
+	# the bed and does not hang below it)
+	return extra * exp(-fallen / (0.45 * extra))
+
+
+## How far a fall's back has to reach beyond its own thickness to lie against
+## the rock, per column and step of progress (metres). Heavy water leaves no
+## pocket there: the body fills it, from the brink down to the pool. Where the
+## rock is further than that much water can fill, the pocket stays open.
+func _fall_fill_map(flow: Dictionary) -> PackedFloat32Array:
+	if flow.has("fill"):
+		return flow["fill"]
+	var ax := cells_across + 1
+	var fill := PackedFloat32Array()
+	fill.resize(ax * (PATH_STEPS + 1))
+	flow["fill"] = fill
+	var space := get_world_3d().direct_space_state if is_inside_tree() and get_world_3d() != null else null
+	if space == null or fall_volume == 0 or fall_fill <= 0.0:
+		return fill
+	var fall: Array = flow["fall"]
+	var drop: float = float(fall[2]) - float(fall[3])
+	var lead: PackedFloat32Array = flow["lead"]
+	var dir := _fall_dir(fall)
+	var side := Vector3(dir.z, 0.0, -dir.x)
+	var hw := width_at_offset(fall[0]) + MARGIN
+	var lip := Vector3(fall[4].x, fall[2], fall[4].y)
+	var gt := global_transform
+	var mean: float = flow["mean"]
+	var most := maxf(fall_fill * fall_thickness * FILL_PER_FLOW * mean, 0.01)
+	var deepest := 0.0
+	for v: float in flow["depth"]:
+		deepest = maxf(deepest, v)
+	var own := PackedFloat32Array()       # metres from the column's front to its back
+	own.resize(fill.size())
+	var widest := PackedFloat32Array()    # void of each column, at its widest
+	widest.resize(ax)
+	for k in range(1, PATH_STEPS + 1):
+		var ft := float(k) / float(PATH_STEPS)
+		# (just above the pool at the foot, not along its surface)
+		var fallen := minf(drop * ft * ft, drop - 0.05)
+		var squeeze := _fall_squeeze(flow, fallen)
+		var gap := PackedFloat32Array()
+		gap.resize(ax)
+		for i in ax:
+			var l: float = lead[i] if not lead.is_empty() else 0.0
+			var d := (float(i) / float(ax - 1) * 2.0 - 1.0) * hw * squeeze
+			var at := lip + side * d + Vector3.DOWN * fallen + dir * (_sheet_front(flow, i, ft) - l)
+			own[k * ax + i] = _fall_back(flow, i, ft)
+			var back := own[k * ax + i]
+			var ray := PhysicsRayQueryParameters3D.create(
+				gt * at, gt * (at - dir * (back + 2.0 * most)), collision_mask)
+			ray.hit_back_faces = false
+			var hit := space.intersect_ray(ray)
+			if not hit.is_empty():
+				gap[i] = (gt * at).distance_to(hit["position"]) - back
+			elif fallen > deepest + 0.3:
+				gap[i] = 2.0 * most
+			# (else still beside the river itself, above the rock of its bed)
+		# the rock is rough: reach the furthest of the neighbours
+		var deep := gap.duplicate()
+		for i in ax:
+			for n in range(maxi(i - 2, 0), mini(i + 2, ax - 1) + 1):
+				deep[i] = maxf(deep[i], gap[n])
+		deep = _smooth_across(deep, 2)
+		for i in ax:
+			fill[k * ax + i] = deep[i]
+			if flow["q"][i] > 0.18 * mean:
+				widest[i] = maxf(widest[i], deep[i])
+	# A column fills its void all the way down or not at all: filled only where
+	# the rock comes close, the body would be a string of blobs.
+	# (the almost dry ones at its sides do as the next one with water)
+	for i in range(ax / 2, ax):
+		if flow["q"][i] <= 0.18 * mean:
+			widest[i] = widest[i - 1]
+		if flow["q"][ax - 1 - i] <= 0.18 * mean:
+			widest[ax - 1 - i] = widest[ax - i]
+	var hold := PackedFloat32Array()
+	hold.resize(ax)
+	for i in ax:
+		hold[i] = 1.0 - smoothstep(most, 1.5 * most, widest[i])
+	hold = _smooth_across(hold, 4)
+	var whole := PackedFloat32Array()     # columns whose front may not fade
+	whole.resize(ax)
+	for i in range(1, ax - 1):
+		if maxf(flow["q"][i - 1], flow["q"][i + 1]) > 0.005 * mean:
+			whole[i] = smoothstep(0.0, 0.25, hold[i])
+	flow["whole"] = whole
+	# (a side that followed every ledge of the rock would be in steps)
+	for i in ax:
+		var down := PackedFloat32Array()
+		down.resize(PATH_STEPS + 1)
+		for k in range(1, PATH_STEPS + 1):
+			for n in range(maxi(k - 4, 1), mini(k + 4, PATH_STEPS) + 1):
+				down[k] = maxf(down[k], fill[n * ax + i])
+		down = _smooth_across(down, 4)
+		for k in range(1, PATH_STEPS + 1):
+			fill[k * ax + i] = down[k]
+	for i in ax:
+		# (its side starts where there is enough water for a whole front)
+		hold[i] *= smoothstep(0.1, 0.4, float(flow["q"][i]) / mean)
+	for k in range(1, PATH_STEPS + 1):
+		for i in ax:
+			var a := k * ax + i
+			fill[a] = (fill[a] + FILL_INTO_ROCK) * hold[i] if fill[a] > 0.0 else 0.0
+	# beside the river the back rises straight from where it meets the rock
+	for k in range(PATH_STEPS - 1, 0, -1):
+		if drop * pow(float(k) / float(PATH_STEPS), 2.0) > deepest + 0.3:
+			continue
+		for i in ax:
+			if hold[i] <= 0.0:
+				continue
+			var a := k * ax + i
+			var below := _sheet_front(flow, i, float(k + 1) / float(PATH_STEPS)) - own[a + ax] - fill[a + ax]
+			var here := _sheet_front(flow, i, float(k) / float(PATH_STEPS)) - own[a]
+			fill[a] = maxf(fill[a], here - below)
+	flow["fill"] = fill
+	return fill
+
+
+func _void_fill(flow: Dictionary, i: int, ft: float) -> float:
+	if fall_volume == 0 or fall_fill <= 0.0:
+		return 0.0
+	var fill := _fall_fill_map(flow)
+	var ax := cells_across + 1
+	var fk := clampf(ft, 0.0, 1.0) * float(PATH_STEPS)
+	var k := mini(int(fk), PATH_STEPS - 1)
+	return lerpf(fill[k * ax + i], fill[(k + 1) * ax + i], fk - float(k))
+
+
+## Thickness of a falling column measured level, front to back.
+func _fall_back(flow: Dictionary, i: int, ft: float) -> float:
+	var fall: Array = flow["fall"]
+	var drop: float = float(fall[2]) - float(fall[3])
+	var fallen := drop * ft * ft
+	var body := _fall_body(flow["q"][i], fallen)
+	if fall_volume != 0:
+		body.x += _brink_fill(flow, i, fallen)
+	var lean := _path_at(flow, i, ft).y / maxf(2.0 * ft * drop, 0.001)
+	return (body.x + body.y) * sqrt(1.0 + lean * lean)
+
+
+## Metres a sheet carrying q falls before it is broken right through
+## (Horeni's fit for rectangular nappes).
+static func _breakup_length(q: float) -> float:
+	return 6.0 * pow(maxf(q, 0.001), 0.32)
+
+
+## Width of a column after `fallen` metres, as a fraction of its width at the
+## brink: deep narrow water draws together, a wide shallow curtain does not.
+func _fall_squeeze(flow: Dictionary, fallen: float) -> float:
+	if not (fall_volume & FallVolume.GATHER):
+		return 1.0
+	var wet: float = flow["wet"]
+	var aspect := pow(pow(float(flow["mean"]), 2.0) / 9.81, 1.0 / 3.0) / wet
+	return 1.0 - clampf(aspect * 0.9, 0.0, 0.38) * (1.0 - exp(-fallen / (1.0 + wet)))
+
+
+## Samples of a column's way down, and how far around the arc rock counts as
+## something it runs over (a boulder further out stands in the pool).
+const PATH_STEPS := 96
+# Void behind a fall that its water still fills, in metres per m^2/s of flow,
+# and how far the fill goes into the rock (m).
+const FILL_PER_FLOW := 1.0
+const FILL_INTO_ROCK := 0.15
+const PATH_ROCK_REACH := 0.8
+## The pool takes its flow from the bake this far past the foot.
+const POOL_START := 0.5
+
+## Whether the pool is a surface of its own that runs on behind the falls.
+func _pool_behind() -> bool:
+	return bool(fall_volume & FallVolume.POOL) or fall_reach < 0.999
+
+
+## Where the columns of a fall come down, per column and step of its progress
+## (fallen = drop x progress^2): metres from the column's brink. With
+## fall_reach 1 the arc of the curve; less, and the arc closes in on the
+## cliff, rolls over the lip and runs out over whatever rock is in its way.
+func _fall_path(flow: Dictionary) -> PackedFloat32Array:
+	if flow.has("path"):
+		return flow["path"]
+	var ax := cells_across + 1
+	var fall: Array = flow["fall"]
+	var drop: float = float(fall[2]) - float(fall[3])
+	var lead: PackedFloat32Array = flow["lead"]
+	var roll := clampf(0.2 + 0.9 * _fall_body(flow["mean"], 0.0).x, 0.2, 1.2)
+	var path := PackedFloat32Array()
+	path.resize(ax * (PATH_STEPS + 1))
+	for i in ax:
+		var run := maxf(float(fall[5]) + (lead[i] if not lead.is_empty() else 0.0), 0.1 * float(fall[5]))
+		for k in PATH_STEPS + 1:
+			var ft := float(k) / float(PATH_STEPS)
+			var f := minf(drop * ft * ft / roll, 1.0)
+			var cling := roll * sqrt(1.0 - (1.0 - f) * (1.0 - f))
+			path[k * ax + i] = Vector2(fall_reach * run * ft, (1.0 - fall_reach) * cling).length()
+	if fall_reach < 0.999 and is_inside_tree() and get_world_3d() != null:
+		_path_over_rock(flow, path)
+	flow["path"] = path
+	return path
+
+
+func _path_over_rock(flow: Dictionary, path: PackedFloat32Array) -> void:
+	var space := get_world_3d().direct_space_state
+	if space == null:
+		return
+	var ax := cells_across + 1
+	var fall: Array = flow["fall"]
+	var drop: float = float(fall[2]) - float(fall[3])
+	var lead: PackedFloat32Array = flow["lead"]
+	var fr := frame_at(fall[0])
+	var dir := _fall_dir(fall)
+	var side := Vector3(dir.z, 0.0, -dir.x)
+	var hw: float = float(fr["half_width"]) + MARGIN
+	var lip := Vector3(fall[4].x, fall[2], fall[4].y)
+	var gt := global_transform
+	var out := PackedFloat32Array()     # the rock's own outline, where it counts
+	out.resize(ax)
+	out.fill(-INF)
+	for k in range(1, PATH_STEPS + 1):
+		var ft := float(k) / float(PATH_STEPS)
+		var fallen := drop * ft * ft
+		var squeeze := _fall_squeeze(flow, fallen)
+		var need := PackedFloat32Array()
+		need.resize(ax)
+		for i in ax:
+			var x := path[k * ax + i]
+			var l: float = lead[i] if not lead.is_empty() else 0.0
+			var d := (float(i) / float(ax - 1) * 2.0 - 1.0) * hw * squeeze
+			var at := lip + side * d + Vector3.DOWN * fallen
+			var from := maxf(x, out[i]) + PATH_ROCK_REACH
+			var ray := PhysicsRayQueryParameters3D.create(
+				gt * (at + dir * (from - l)), gt * (at - dir * (l + 0.5)), collision_mask)
+			ray.hit_back_faces = false
+			var hit := space.intersect_ray(ray)
+			if not hit.is_empty() and fallen > 0.02:
+				var rock := from - (gt * (at + dir * (from - l))).distance_to(hit["position"])
+				var body := _fall_body(flow["q"][i], fallen)
+				out[i] = maxf(out[i], rock + 0.1 + 0.25 * (body.x + body.y))
+			need[i] = maxf(x, out[i])
+		# (the widest of the neighbours: the tip of a bump must not show
+		# through the water between two columns)
+		for i in ax:
+			for n in range(maxi(i - 3, 0), mini(i + 3, ax - 1) + 1):
+				path[k * ax + i] = maxf(path[k * ax + i], need[n])
+	# Water starts to swing out above a ledge instead of turning on it: going
+	# back up, the sheet may only close in on the rock so fast (faster near the
+	# lip, where it still comes off level).
+	var last := maxf(float(fall[5]) - 0.1, 0.1)
+	for pass_n in 2:
+		for k in range(PATH_STEPS - 1, 0, -1):
+			var f0 := drop * pow(float(k) / float(PATH_STEPS), 2.0)
+			var f1 := drop * pow(float(k + 1) / float(PATH_STEPS), 2.0)
+			var lean := (0.6 + 1.4 * exp(-f0 / 0.6)) * (f1 - f0)
+			for i in ax:
+				path[k * ax + i] = maxf(path[k * ax + i], minf(path[(k + 1) * ax + i], last) - lean)
+		for k in range(1, PATH_STEPS + 1):
+			var row := _smooth_across(path.slice(k * ax, k * ax + ax), 4)
+			for i in ax:
+				path[k * ax + i] = minf(row[i], maxf(last, path[(k - 1) * ax + i]))
+	for pass_n in 4:
+		for i in ax:
+			var prev := path[i]
+			for k in range(1, PATH_STEPS):
+				var cur := path[k * ax + i]
+				path[k * ax + i] = 0.25 * prev + 0.5 * cur + 0.25 * path[(k + 1) * ax + i]
+				prev = cur
+
+
+## A column's distance from its brink (x) and how fast it grows (y), both at
+## progress ft.
+func _path_at(flow: Dictionary, i: int, ft: float) -> Vector2:
+	var path := _fall_path(flow)
+	var ax := cells_across + 1
+	var fk := clampf(ft, 0.0, 1.0) * float(PATH_STEPS)
+	var k := mini(int(fk), PATH_STEPS - 1)
+	var a := path[k * ax + i]
+	var b := path[(k + 1) * ax + i]
+	# (slopes blended between steps, or the light shows them as bands)
+	var k0 := maxi(k - 1, 0)
+	var k1 := mini(k + 2, PATH_STEPS)
+	var s0 := (b - path[k0 * ax + i]) / float(k + 1 - k0)
+	var s1 := (path[k1 * ax + i] - a) / float(k1 - k)
+	return Vector2(lerpf(a, b, fk - float(k)), lerpf(s0, s1, fk - float(k)) * float(PATH_STEPS))
+
+
+## Downstream direction of a fall, lip to foot.
+func _fall_dir(fall: Array) -> Vector3:
+	var foot := curve.sample_baked(fall[1], true)
+	var dir := Vector3(foot.x - fall[4].x, 0.0, foot.z - fall[4].y)
+	return dir.normalized() if dir.length() > 0.01 else frame_at(fall[0])["dir"]
+
+
+## Per fall, at the level of its pool: [point under the lip, foot of the
+## curve] (local), the two ends of fall_reach.
+func fall_spans() -> Array:
+	if not _falls_valid:
+		_update_falls()
+	var out := []
+	for f: Array in _falls:
+		var under := Vector3(f[4].x, f[3], f[4].y)
+		out.append([under, under + _fall_dir(f) * float(f[5])])
+	return out
+
+
+## Metres from the lip (along the fall's direction) at which the middle of a
+## fall lands, as drawn.
+func fall_landing(fi: int) -> float:
+	if not _falls_valid:
+		_update_falls()
+	var flow := _fall_flow(_falls[fi])
+	var mid := cells_across / 2
+	var lead: PackedFloat32Array = flow["lead"]
+	return _path_at(flow, mid, 1.0).x - (lead[mid] if not lead.is_empty() else 0.0)
+
+
+## Churn of the pool at x metres from the lip and d across: 1 where the water
+## lands, dying away downstream, faster behind the fall and beside it.
+func _pool_churn(fall: Array, x: float, d: float) -> float:
+	var flow := _fall_flow(fall)
+	var ax := cells_across + 1
+	var drop: float = float(fall[2]) - float(fall[3])
+	var half: float = (width_at_offset(fall[0]) + MARGIN) * _fall_squeeze(flow, drop)
+	var i := clampi(roundi((d / half * 0.5 + 0.5) * float(ax - 1)), 0, ax - 1)
+	var lead: PackedFloat32Array = flow["lead"]
+	var front := _path_at(flow, i, 1.0).x - (lead[i] if not lead.is_empty() else 0.0)
+	var body := _fall_body(flow["q"][i], drop) if fall_volume != 0 else Vector2.ZERO
+	front += body.y * FRONT_SHARE
+	var reach := _plunge_reach(fall)
+	var dx := (x - front) / reach if x > front else maxf(front - body.x - body.y - x, 0.0) / (reach * 0.45)
+	var dz := maxf(absf(d) - half + MARGIN, 0.0) / (reach * 0.45)
+	return exp(-Vector2(dx, dz).length())
+
+
+## Texture row the pool is drawn with, k metres upstream of the foot: the
+## bake has falling water there, so it mirrors the first metre of the pool.
+func _pool_v(fall: Array, seg_range: Vector2, k := 0.0) -> float:
+	var s := minf(float(fall[1]) + POOL_START + minf(k, 1.0), seg_range.y)
+	return (s - seg_range.x) / maxf(seg_range.y - seg_range.x, 0.001)
+
+
+## The pool from the first row past the foot (`edge`, local) back under the
+## fall to the rock behind it: rows of points, the furthest back first.
+func _pool_pocket(fall: Array, edge: PackedVector3Array, space: PhysicsDirectSpaceState3D,
+		gt: Transform3D) -> PackedVector3Array:
+	var ax := edge.size()
+	var dir := _fall_dir(fall)
+	var run: float = fall[5]
+	var back := PackedFloat32Array()
+	back.resize(ax)
+	var landing := fall_landing(_falls.find(fall))
+	for i in ax:
+		# no rock found: as far as the lip above, and a little
+		back[i] = run + 0.5
+		if space == null:
+			continue
+		# (from the landing line: a boulder further out stands in the pool)
+		var start := maxf(run - landing - 0.1, 0.0)
+		var from := edge[i] - dir * start + Vector3.DOWN * 0.05
+		var ray := PhysicsRayQueryParameters3D.create(gt * from, gt * (edge[i] - dir * (run + 3.0) + Vector3.DOWN * 0.05), collision_mask)
+		ray.hit_back_faces = false
+		var hit := space.intersect_ray(ray)
+		if not hit.is_empty():
+			back[i] = start + (gt * from).distance_to(hit["position"]) + 0.3
+	var deep := back.duplicate()
+	for i in ax:
+		for n in range(maxi(i - 2, 0), mini(i + 2, ax - 1) + 1):
+			deep[i] = maxf(deep[i], back[n])
+	var longest := 0.0
+	for v in deep:
+		longest = maxf(longest, v)
+	var n_rows := clampi(ceili(longest / 0.2), 2, 100)
+	var out := PackedVector3Array()
+	for n in n_rows + 1:
+		for i in ax:
+			out.append(edge[i] - dir * (deep[i] * (1.0 - float(n) / float(n_rows))))
+	return out
+
+
+## Drops born on the baked arc, moved onto the fall as drawn.
+func _move_fall_points(pts: PackedVector3Array) -> PackedVector3Array:
+	if fall_reach > 0.999:
+		return pts
+	var out := pts.duplicate()
+	var inv := global_transform.affine_inverse()
+	for n in pts.size():
+		var at := inv * pts[n]
+		for f: Array in _falls:
+			var dir := _fall_dir(f)
+			var rel := Vector3(at.x - f[4].x, 0.0, at.z - f[4].y)
+			var x := rel.dot(dir)
+			if x < -3.0 or x > float(f[5]) + 0.5 or at.y > float(f[2]) + 0.3 or at.y < float(f[3]) - 0.3:
+				continue
+			var hw := width_at_offset(f[0]) + MARGIN
+			var d := rel.dot(Vector3(dir.z, 0.0, -dir.x))
+			if absf(d) > hw + 1.0:
+				continue
+			var flow := _fall_flow(f)
+			var i := clampi(roundi((d / hw * 0.5 + 0.5) * float(cells_across)), 0, cells_across)
+			var lead: PackedFloat32Array = flow["lead"]
+			var ft := sqrt(clampf((float(f[2]) - at.y) / (float(f[2]) - float(f[3])), 0.0, 1.0))
+			var to := _path_at(flow, i, ft).x - (lead[i] if not lead.is_empty() else 0.0)
+			out[n] = global_transform * (at + dir * (to - x))
+			break
+	return out
+
+
+## Strength of the impact, 1 for half a cubic metre per second and metre
+## falling 4 m (same formula in water_surface_body.gdshaderinc).
+func _impact_scale(fall: Array) -> float:
+	if not (fall_volume & FallVolume.IMPACT):
+		return 1.0
+	var drop: float = float(fall[2]) - float(fall[3])
+	return clampf(pow(float(_fall_flow(fall)["mean"]) * drop / 2.0, 0.35), 0.4, 3.0)
+
+
+func _plunge_reach(fall: Array) -> float:
+	return PLUNGE_REACH * _impact_scale(fall)
+
+
+## The fall whose foot lies just upstream of a pool row.
+func _fall_above(s: float) -> Array:
+	for f: Array in _falls:
+		if s >= f[1] and s < f[1] + 12.0:
+			return f
+	return []
 
 
 ## The waterfall section a row belongs to: on its arc, or within the few
@@ -978,7 +1887,16 @@ func _fall_line(fi: int) -> Array:
 		var s: float = f[0]
 		while s <= float(f[1]):
 			var fr := frame_at(s)
-			line.append([fr["pos"], fr["dir"], fr["side"], float(fr["half_width"]) + MARGIN])
+			var at: Vector3 = fr["pos"]
+			var half: float = fr["half_width"]
+			if _pool_behind():
+				var flow := _fall_flow(f)
+				var mid := cells_across / 2
+				var lead: PackedFloat32Array = flow["lead"]
+				at += (fr["dir"] as Vector3) * (_path_at(flow, mid, fr["fall_t"]).x
+					- (lead[mid] if not lead.is_empty() else 0.0) - float(fr["fall_t"]) * float(f[5]))
+				half = width_at_offset(f[0])
+			line.append([at, fr["dir"], fr["side"], half + MARGIN])
 			s += FALL_LINE_STEP
 		_fall_lines.append(line)
 	return _fall_lines[fi]
@@ -1200,6 +2118,7 @@ func prepare_bake_data(seg: int) -> WaterData:
 
 	var space := get_world_3d().direct_space_state
 	var gt := global_transform
+	data.row_fill = _find_banks(rng, n_rows, space)
 	for j in n_rows:
 		var s := clampf(rng.x + float(j) * ROW_STEP, 0.0, curve.get_baked_length())
 		var f := frame_at(s)
@@ -1208,7 +2127,7 @@ func prepare_bake_data(seg: int) -> WaterData:
 		dir_world.y = 0.0
 		dir_world = dir_world.normalized() if dir_world.length() > 0.001 else Vector3(0, 0, 1)
 		var side_world := Vector3(dir_world.z, 0.0, -dir_world.x)
-		var hw: float = f["half_width"] + MARGIN
+		var hw := _drawn_width(s) + MARGIN + (data.row_fill[j] if not data.row_fill.is_empty() else 0.0)
 		data.row_center[j] = c_world
 		data.row_dir[j] = dir_world
 		data.row_half_width[j] = hw
@@ -1239,6 +2158,76 @@ func prepare_bake_data(seg: int) -> WaterData:
 				dep = 0.0
 			data.depth[j * cells_across + i] = dep
 	return data
+
+
+## How far past the drawn width the water must reach to meet its banks, per
+## bake row. 0 where it already does, and where there is no bank.
+func _find_banks(rng: Vector2, n_rows: int, space: PhysicsDirectSpaceState3D) -> PackedFloat32Array:
+	var fill := PackedFloat32Array()
+	if not fill_to_banks or space == null:
+		return fill
+	fill.resize(n_rows)
+	if not _falls_valid:
+		_update_falls()
+	var length := curve.get_baked_length()
+	var gt := global_transform
+	var reach := PackedInt32Array()      # which stretch between falls a row is in, -1 = on a fall
+	reach.resize(n_rows)
+	for j in n_rows:
+		var s := clampf(rng.x + float(j) * ROW_STEP, 0.0, length)
+		for n in _falls.size():
+			if s >= float(_falls[n][1]) - 0.001:
+				reach[j] = n + 1
+			elif s > float(_falls[n][0]) - 1.0:
+				reach[j] = -1
+		# (over a junction the pond is what fills the bed)
+		if reach[j] < 0 or (_junction_b != null and length - s < JUNCTION_REACH) \
+				or (_junction_a != null and s < JUNCTION_REACH):
+			continue
+		var f := frame_at(s)
+		var hw := _drawn_width(s) + MARGIN
+		for sign_v: float in [-1.0, 1.0]:
+			var out := (f["side"] as Vector3) * sign_v
+			var edge: Vector3 = f["pos"] + out * hw
+			var ground := space.intersect_ray(PhysicsRayQueryParameters3D.create(
+				gt * (edge + Vector3.UP * 1.5), gt * (edge + Vector3.DOWN * 8.0), collision_mask))
+			if not ground.is_empty() and (ground["position"] as Vector3).y > (gt * edge).y - 0.04:
+				continue
+			var from := gt * (edge + Vector3.DOWN * 0.03)
+			var bank := space.intersect_ray(PhysicsRayQueryParameters3D.create(
+				from, gt * (edge + out * FILL_REACH + Vector3.DOWN * 0.03), collision_mask))
+			if bank.is_empty():
+				fill[j] = 0.0
+				break
+			fill[j] = maxf(fill[j], from.distance_to(bank["position"]) + 0.3)
+	# an even shoreline: the widest of the rows around, then smoothed, but not
+	# across a fall (above and below it are different water)
+	for pass_n in 3:
+		var src := fill.duplicate()
+		for j in n_rows:
+			if reach[j] < 0:
+				continue
+			var sum := 0.0
+			var cnt := 0.0
+			var top := 0.0
+			for k in range(maxi(j - 3, 0), mini(j + 3, n_rows - 1) + 1):
+				if reach[k] == reach[j]:
+					sum += src[k]
+					cnt += 1.0
+					top = maxf(top, src[k])
+			fill[j] = top if pass_n == 0 else sum / cnt
+	# a fall is as wide as the water that comes to its lip
+	for j in range(1, n_rows):
+		if reach[j] < 0:
+			fill[j] = fill[j - 1]
+	if not _pool_behind():
+		# there the sheet runs on into the pool: it widens over a few metres
+		for fl: Array in _falls:
+			for j in range(1, n_rows):
+				var past := rng.x + float(j) * ROW_STEP - float(fl[1])
+				if past >= -0.001 and past < 2.5:
+					fill[j] = minf(fill[j], lerpf(fill[j - 1], fill[j], 0.15 + past / 3.0))
+	return fill
 
 
 ## Main-thread phase: raycast grids for every segment plus the inlet profile
@@ -1423,6 +2412,8 @@ func _apply_style() -> void:
 		if mgr != null:
 			m.set_shader_parameter("vertex_wave_max_dist", mgr.vertex_wave_distance())
 		m.set_shader_parameter("debug_view", debug_view)
+		m.set_shader_parameter("fall_volume", fall_volume)
+		m.set_shader_parameter("fall_rope_size", _rope_size())
 		if _manager() != null:
 			m.set_shader_parameter("noise_tex", _manager().noise_texture)
 			m.set_shader_parameter("fall_tex", _manager().fall_texture)
@@ -1431,6 +2422,17 @@ func _apply_style() -> void:
 	for j in [_junction_a, _junction_b]:
 		if j != null and is_instance_valid(j) and j.has_method("_update_blend"):
 			j._update_blend()
+
+
+## Width of the ropes a fall gathers into (m): more water, bigger ropes.
+func _rope_size() -> float:
+	var q := 0.5
+	if fall_volume != 0:
+		if not _falls_valid:
+			_update_falls()
+		if not _falls.is_empty():
+			q = _fall_flow(_falls[0])["mean"]
+	return clampf(1.3 * pow(q, 0.4), 0.45, 3.5)
 
 
 func apply_quality() -> void:
@@ -1643,11 +2645,15 @@ func _water_row(world_pos: Vector3) -> Vector2:
 		var s_lip: float = f[0]
 		var s_foot: float = f[1]
 		var y_foot: float = f[3]
-		if s > s_foot or s < s_lip - maxf(float(f[2]) - y_foot, 3.0):
+		var s_pool := _pool_row(f)
+		if s > s_foot:
+			s = maxf(s, s_pool)
+			continue
+		if s < s_lip - maxf(float(f[2]) - y_foot, 3.0):
 			continue
 		if _past_row(local, s_foot) >= 0.0:
 			# in front of the fall: whatever water lies below
-			s = maxf(curve.get_closest_offset(Vector3(local.x, minf(local.y, y_foot), local.z)), s_foot)
+			s = maxf(curve.get_closest_offset(Vector3(local.x, minf(local.y, y_foot), local.z)), s_pool)
 			continue
 		# metres past the lip (negative above it)
 		var along := s - s_lip
@@ -1671,6 +2677,14 @@ func _water_row(world_pos: Vector3) -> Vector2:
 	return Vector2(s, NAN)
 
 
+# The row that answers for the pool under a fall. (With a pool behind the
+# fall it is drawn from a little past the foot: the bake's last falling rows
+# reach into the first ones.)
+func _pool_row(fall: Array) -> float:
+	var s := float(fall[1]) + POOL_START
+	return s if _pool_behind() and s < curve.get_baked_length() else float(fall[1])
+
+
 # Metres a point lies downstream of the row at s, seen from above (the row's
 # direction as in frame_at()).
 func _past_row(local: Vector3, s: float) -> float:
@@ -1688,7 +2702,11 @@ func _fall_row(world_pos: Vector3, local: Vector3, fi: int, s: float, along: flo
 	var y_foot: float = f[3]
 	var drop := y_lip - y_foot
 	var row := Vector2(s, NAN)
-	var pool := Vector2(f[1], NAN)
+	var pool := Vector2(_pool_row(f), NAN)
+	if along > -3.0 and (fall_volume != 0 or _pool_behind()):
+		var in_sheet := _shaped_row(local, f, pool)
+		if in_sheet.x >= 0.0:
+			return in_sheet
 	var seg := _segment_of(s)
 	var data := baked_segments[seg] if seg < baked_segments.size() else null
 	if data == null or not data.is_valid():
@@ -1729,6 +2747,112 @@ func _fall_row(world_pos: Vector3, local: Vector3, fi: int, s: float, along: flo
 			or _in_cave(world_pos, _row_height_world(world_pos, under))):
 		return pool
 	return Vector2(s, y)
+
+
+# _fall_row() for a fall drawn with a volume or a reach of its own, whose
+# sheet is not where the curve has it. x < 0: not past this column's brink.
+func _shaped_row(local: Vector3, f: Array, pool: Vector2) -> Vector2:
+	var flow := _fall_flow(f)
+	var drop := float(f[2]) - float(f[3])
+	if local.y <= float(f[3]) and _sheet_gap(flow, local, 0.0).z > 0.0:
+		return pool      # below its level, also right under the sheet
+	if _sheet_gap(flow, local, 0.0).x <= 0.0:
+		return Vector2(-1.0, NAN)
+	if _sheet_gap(flow, local, 1.0).x >= 0.0:
+		return pool      # in front of where it lands
+	# the sheet at the point's own height, front to back (it may hang straight
+	# down, so its thickness counts level as well as plumb)
+	var fallen := clampf(float(f[2]) - local.y, 0.0, drop)
+	var ft := sqrt(fallen / drop)
+	var gap := _sheet_gap(flow, local, ft)
+	if absf(gap.y) > 1.0:
+		return pool      # beside the sheet, which is narrower than the pool
+	if gap.x < 0.0:
+		# (between two columns: the side of a filled body is steep)
+		var u := (gap.y * 0.5 + 0.5) * float(cells_across)
+		var i := clampi(int(u), 0, cells_across - 1)
+		var back := lerpf(_fall_back(flow, i, ft) + _void_fill(flow, i, ft),
+			_fall_back(flow, i + 1, ft) + _void_fill(flow, i + 1, ft), u - float(i))
+		if gap.x < -back - SHEET_SLACK:
+			return pool      # behind it
+	# its surface straight below a point in front of it, or above one in it
+	# (over a ledge the sheet swings out and back: only look that way)
+	var a := ft if gap.x >= 0.0 else 0.0
+	var b := 1.0 if gap.x >= 0.0 else ft
+	for n in 10:
+		ft = (a + b) * 0.5
+		if _sheet_gap(flow, local, ft).x > 0.0:
+			a = ft
+		else:
+			b = ft
+	return Vector2(lerpf(f[0], f[1], ft), float(f[2]) - drop * ft * ft)
+
+
+# Where a point lies to the sheet as drawn at progress ft, seen from above:
+# metres in front of it (x), across it (y, -1..1 from edge to edge) and past
+# the lip (z). Measured from the row the mesh hangs the column on, so it
+# follows a river that bends on its way down.
+func _sheet_gap(flow: Dictionary, local: Vector3, ft: float) -> Vector3:
+	var fall: Array = flow["fall"]
+	var run: float = fall[5]
+	var lead: PackedFloat32Array = flow["lead"]
+	var half := (width_at_offset(fall[0]) + MARGIN) \
+		* _fall_squeeze(flow, (float(fall[2]) - float(fall[3])) * ft * ft)
+	var along := ft * run
+	var i := 0
+	var ahead := 0.0
+	var across := 0.0
+	# (the row depends on the column's lead, the column on the row)
+	for n in 2:
+		var fr := _sheet_row(flow, along)
+		var rel := Vector2(local.x - fr[0].x, local.z - fr[0].y)
+		ahead = rel.dot(fr[1])
+		across = rel.dot(Vector2(fr[1].y, -fr[1].x)) / half
+		if n == 0 and not lead.is_empty():
+			i = clampi(roundi((across * 0.5 + 0.5) * float(cells_across)), 0, cells_across)
+			along = ft * maxf(run + lead[i], 0.1 * run) - lead[i]
+	i = clampi(roundi((across * 0.5 + 0.5) * float(cells_across)), 0, cells_across)
+	var l := lead[i] if not lead.is_empty() else 0.0
+	return Vector3(ahead + along + l - _sheet_front(flow, i, ft), across, ahead + along)
+
+
+# [centre, direction] (both in plan) of the row `along` metres past the lip.
+func _sheet_row(flow: Dictionary, along: float) -> PackedVector2Array:
+	var fall: Array = flow["fall"]
+	var steps := 24
+	if not flow.has("rows"):
+		var rows := PackedVector2Array()
+		var s: float = fall[0]
+		for k in steps + 1:
+			var at := float(fall[5]) * float(k) / float(steps)
+			while s < float(fall[1]) and _past_lip(fall, s) < at:
+				s += 0.02
+			var fr := frame_at(minf(s, fall[1]))
+			rows.append(Vector2(fr["pos"].x, fr["pos"].z))
+			rows.append(Vector2(fr["dir"].x, fr["dir"].z))
+		flow["rows"] = rows
+	var rows: PackedVector2Array = flow["rows"]
+	var x := along / float(fall[5]) * float(steps)
+	var k := clampi(int(x), 0, steps - 1)
+	var w := clampf(x - float(k), 0.0, 1.0)
+	var dir := rows[k * 2 + 1].lerp(rows[k * 2 + 3], w).normalized()
+	var off := minf(along, 0.0) + maxf(along - float(fall[5]), 0.0)
+	return PackedVector2Array([rows[k * 2].lerp(rows[k * 2 + 2], w) + dir * off, dir])
+
+
+func _past_lip(fall: Array, s: float) -> float:
+	var c := curve.sample_baked(s, true)
+	return (fall[4] as Vector2).distance_to(Vector2(c.x, c.z))
+
+
+# Metres from its brink to the front of a column as drawn, at progress ft.
+func _sheet_front(flow: Dictionary, i: int, ft: float) -> float:
+	var fall: Array = flow["fall"]
+	var out := _fall_body(flow["q"][i], (float(fall[2]) - float(fall[3])) * ft * ft).y * FRONT_SHARE
+	if _pool_behind():
+		return out + _path_at(flow, i, ft).x
+	var lead: PackedFloat32Array = flow["lead"]
+	return out + ft * (float(fall[5]) + (maxf(lead[i], 0.0) if not lead.is_empty() else 0.0))
 
 
 # [data, lead, throw] of a fall, smoothed across the ribbon as _build_chunk()
@@ -2069,7 +3193,11 @@ func _build_spray() -> void:
 		_spray = null
 	if baked_segments.is_empty():
 		return
-	_spray = WaterSprayFactory.build_for(self, baked_segments, _foot_points, _foot_dirs)
+	var power := 1.0
+	for f: Array in _falls:
+		power = maxf(power, _impact_scale(f)) if f != _falls[0] else _impact_scale(f)
+	_spray = WaterSprayFactory.build_for(self, baked_segments, _foot_points, _foot_dirs, power,
+		bool(fall_volume & FallVolume.IMPACT), _move_fall_points)
 	if _spray != null:
 		add_child(_spray, false, Node.INTERNAL_MODE_BACK)
 

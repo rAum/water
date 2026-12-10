@@ -23,8 +23,13 @@ var _check_accum := 0.0
 
 ## foot_pts / foot_dirs: where falls hit their pools (as drawn by the
 ## river mesh), with the downstream direction and landing speed (in y).
+## power: strength of the impact (1 = an ordinary stream's fall).
+## over_water: draw mist and impact spray after the water, so they also show
+## in front of the sheet (it writes depth: spray behind it stays hidden).
+## move_fall: moves the baked drops of the falls to where they are drawn.
 static func build_for(owner_node: Node3D, segments: Array[WaterData],
-		foot_pts := PackedVector3Array(), foot_dirs := PackedVector3Array()) -> WaterSprayFactory:
+		foot_pts := PackedVector3Array(), foot_dirs := PackedVector3Array(), power := 1.0, over_water := false,
+		move_fall := Callable()) -> WaterSprayFactory:
 	var spray_pts := PackedVector3Array()
 	var spray_w := PackedFloat32Array()
 	var spray_v := PackedVector3Array()
@@ -34,7 +39,7 @@ static func build_for(owner_node: Node3D, segments: Array[WaterData],
 	for data in segments:
 		if data == null:
 			continue
-		fall_pts.append_array(data.fall_points)
+		fall_pts.append_array(move_fall.call(data.fall_points) if move_fall.is_valid() else data.fall_points)
 		fall_vel.append_array(data.fall_velocities)
 		spray_pts.append_array(data.spray_points)
 		spray_w.append_array(data.spray_weights)
@@ -42,6 +47,10 @@ static func build_for(owner_node: Node3D, segments: Array[WaterData],
 		mist_pts.append_array(data.mist_points)
 	if spray_pts.is_empty() and mist_pts.is_empty() and fall_pts.is_empty() and foot_pts.is_empty():
 		return null
+	# a weak fall throws fewer puffs; a strong one bigger ones, and fewer of
+	# them, or they would pile up into a wall (and cost as much)
+	power = clampf(power, 0.4, 2.0)
+	var share := minf(power, 1.0 / power)
 	var node := WaterSprayFactory.new()
 	node.name = "Spray"
 	if not spray_pts.is_empty():
@@ -62,7 +71,8 @@ static func build_for(owner_node: Node3D, segments: Array[WaterData],
 		fw.fill(1.0)
 		node._impact = node._make_emitter(
 			_importance_table(foot_pts, fw, foot_dirs), 3.0,
-			clampi(foot_pts.size() * 10, 60, IMPACT_BASE_COUNT), 1.5, 0.5)
+			clampi(int(minf(foot_pts.size() * 10, IMPACT_BASE_COUNT) * share), int(60 * share), IMPACT_BASE_COUNT), 1.5 * sqrt(power), 0.5)
+		node._impact.process_material.set_shader_parameter("power", power)
 		# and the mist rises mostly from there, not from the whole pool
 		for n in foot_pts.size():
 			for rep_n in 3:
@@ -75,7 +85,12 @@ static func build_for(owner_node: Node3D, segments: Array[WaterData],
 		v.resize(mist_pts.size())
 		node._mist = node._make_emitter(
 			_importance_table(mist_pts, w, v), 1.0,
-			clampi(mist_pts.size() * 3, 12, MIST_BASE_COUNT), 3.6, 0.5)
+			clampi(int(minf(mist_pts.size() * 3, MIST_BASE_COUNT) * share), 12, MIST_BASE_COUNT), 3.6 * sqrt(power), 0.5)
+		node._mist.process_material.set_shader_parameter("power", power)
+	if over_water:
+		for em: GPUParticles3D in [node._mist, node._impact]:
+			if em != null:
+				(em.draw_pass_1 as QuadMesh).material.render_priority = 1
 	return node
 
 
@@ -169,7 +184,7 @@ static func _make_draw_mesh(kind: float) -> QuadMesh:
 		var mm := ShaderMaterial.new()
 		mm.shader = load("res://addons/flowing_water/render/water_mist.gdshader")
 		mm.set_shader_parameter("puff_tex", _soft_circle())
-		mm.set_shader_parameter("soft_distance", 0.5 if kind < 1.5 else 0.3)
+		mm.set_shader_parameter("soft_distance", 0.5)
 		quad.material = mm
 		return quad
 	var m := StandardMaterial3D.new()

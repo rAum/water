@@ -35,6 +35,9 @@ extends Resource
 @export var row_center: PackedVector3Array = []       ## world centre of the row
 @export var row_dir: PackedVector3Array = []          ## world flow (downstream) direction, normalized, horizontal
 @export var row_half_width: PackedFloat32Array = []   ## half width incl. margin, metres
+## Metres the water fills out past the drawn width to reach its banks (rivers
+## baked with fill_to_banks; part of row_half_width).
+@export var row_fill: PackedFloat32Array = []
 
 ## Waterfall progress of the row's centre (0 off falls, 0..1 lip to foot),
 ## filled in by the river before the bake.

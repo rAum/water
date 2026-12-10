@@ -15,6 +15,9 @@ uniform sampler2D points_tex : filter_nearest, repeat_disable;
 uniform int point_count = 1;
 uniform float kind = 0.0;
 uniform float life_rand = 0.4;
+// strength of the impact (kinds 1 and 3): bigger falls throw bigger puffs
+// higher, rather than more of them
+uniform float power = 1.0;
 uniform vec3 wind = vec3(0.4, 0.0, 0.3);
 
 float prand(inout uint seed) {
@@ -41,12 +44,13 @@ void start() {
 			vec2 dn = wv.xz;
 			float land = clamp(wv.y / 7.0, 0.4, 1.4);
 			float r = prand(seed);
-			float up = (0.6 + 2.8 * r * r) * land;
+			float up = (0.6 + 2.8 * r * r) * land * sqrt(power);
 			vec2 side = vec2(-dn.y, dn.x) * (prand(seed) - 0.5) * 1.6;
 			vec2 fwd = dn * (0.2 + 1.4 * prand(seed)) * land;
 			VELOCITY = vec3(fwd.x + side.x, up, fwd.y + side.y);
 			p.y += 0.05;
-			float s = 0.16 + 0.3 * prand(seed);
+			// (a weak fall throws thinner puffs, not small hard ones)
+			float s = (0.24 + 0.4 * prand(seed)) * max(power, sqrt(power));
 			TRANSFORM = mat4(vec4(s, 0, 0, 0), vec4(0, s, 0, 0), vec4(0, 0, s, 0), vec4(p, 1.0));
 			// (its own density goes in CUSTOM.w below: COLOR is its albedo)
 			COLOR = vec4(0.97, 0.98, 0.99, 0.0);
@@ -75,7 +79,8 @@ void start() {
 			// mist: slow, grows, drifts with the wind
 			p.y += 0.1 + prand(seed) * 0.4;
 			VELOCITY = vec3((prand(seed) - 0.5) * 0.7, 0.35 + prand(seed) * 0.7, (prand(seed) - 0.5) * 0.7);
-			float s = 0.4 + prand(seed) * 0.7;
+			float s = (0.4 + prand(seed) * 0.7) * sqrt(power);
+			VELOCITY *= sqrt(power);
 			TRANSFORM = mat4(vec4(s, 0, 0, 0), vec4(0, s, 0, 0), vec4(0, 0, s, 0), vec4(p, 1.0));
 			COLOR = vec4(0.96, 0.98, 0.99, 0.05);
 		}
@@ -105,7 +110,7 @@ void process() {
 		VELOCITY = mix(VELOCITY, wind + vec3(0.0, 0.05, 0.0), DELTA * 0.6);
 		// mist grows as it ages (up to ~2 m: past that a puff only adds
 		// overdraw, not mist)
-		float g = length(TRANSFORM[0].xyz) < 2.0 ? 1.0 + DELTA * 0.45 : 1.0;
+		float g = length(TRANSFORM[0].xyz) < 2.0 * sqrt(power) ? 1.0 + DELTA * 0.45 : 1.0;
 		TRANSFORM[0].xyz *= g;
 		TRANSFORM[1].xyz *= g;
 		TRANSFORM[2].xyz *= g;
@@ -114,7 +119,7 @@ void process() {
 	float a = (1.0 - t) * smoothstep(0.0, 0.12, t);
 	if (kind > 2.5) {
 		// dense at the burst, thinning as it spreads
-		COLOR.a = CUSTOM.w * 0.55 * (1.0 - t) * (1.0 - t) * smoothstep(0.0, 0.05, t);
+		COLOR.a = CUSTOM.w * 0.3 * min(power, 1.0) * (1.0 - t) * (1.0 - t) * smoothstep(0.0, 0.05, t);
 	} else if (kind > 1.5) {
 		// falling water is seen as a streak: as long as the distance it
 		// covers while the eye (or the shutter) holds it, so it lengthens as

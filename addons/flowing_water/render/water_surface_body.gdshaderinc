@@ -28,6 +28,8 @@
 //   COLOR.a = 1 on the upper surface, 0 on the lower surface of a fall
 //   CUSTOM0 = falls only: (seconds since the lip, speed m/s, metres fallen,
 //             plunge: 1 where the fall lands, fading downstream)
+//   CUSTOM1 = falls with fall_volume only: (flow per metre of width, metres
+//             fallen / break-up length, solid thickness, widening by air)
 
 #include "water_common.gdshaderinc"
 #include "water_compat.gdshaderinc"
@@ -253,6 +255,8 @@ void vertex() {
 	v_shell = COLOR.a;
 	v_flight = CUSTOM0.xyz;
 	v_plunge = CUSTOM0.w;
+	v_volume = fall_volume != 0 ? CUSTOM1 : vec4(0.0);
+	v_rope = vec2(0.5, 0.0);
 	vec3 wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	v_tan = normalize((MODEL_MATRIX * vec4(TANGENT, 0.0)).xyz);
 	v_norm0 = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
@@ -312,12 +316,43 @@ void vertex() {
 #else
 	float lift = ax.r * (1.0 - fall) * shore * (1.0 - COLOR.g);
 #endif
+	// (the pool's waves and ripples stay in the pool: under the foot of a
+	// fall the bake already holds pool water, whose waves would push the
+	// sheet hanging above it sideways)
+	if (fall_volume != 0) {
+		lift *= 1.0 - smoothstep(0.02, 0.15, COLOR.b);
+	}
 	// a falling sheet is never still: it billows, more the further it has
 	// fallen, and its two surfaces move independently so its thickness varies
 	if (COLOR.b > 0.001) {
 		float ft_v = (CUSTOM0.x - TIME) * FALL_TEX_RATE;
 		float wob = textureLod(fall_tex, vec2(UV2.x * 0.21 + (1.0 - COLOR.a) * 0.41, ft_v * 0.3), 0.0).g - 0.5;
-		lift += wob * 0.2 * pow(COLOR.b, 1.3);
+		float wob_amp = 0.2 * pow(COLOR.b, 1.3);
+		if (fall_volume != 0) {
+			// a thin film cannot billow further than a thick one is thick
+			wob_amp = min(wob_amp, 0.03 + 0.6 * (CUSTOM1.z + CUSTOM1.w));
+		}
+		// Ropes: the water gathers into thick ropes that ride down with it,
+		// and the front of the sheet stands out where they are.
+		if ((fall_volume & FALL_ROPES) != 0 && COLOR.b < 0.999) {
+			float body = CUSTOM1.z + CUSTOM1.w;
+			float fr = 0.12 / fall_rope_size;
+			float rt = ft_v * 0.35 + (1.0 - COLOR.a) * 0.37;
+			float e = 0.2 * fall_rope_size;
+			float r0 = textureLod(fall_tex, vec2(UV2.x * fr + 0.17, rt), 1.0).g;
+			float ra = textureLod(fall_tex, vec2((UV2.x - e) * fr + 0.17, rt), 1.0).g;
+			float rb = textureLod(fall_tex, vec2((UV2.x + e) * fr + 0.17, rt), 1.0).g;
+			float h_rope = smoothstep(0.2, 0.8, r0 * 0.5 + (ra + rb) * 0.25);
+			float amp_r = min(body * 0.8, fall_rope_size * 0.35);
+			// (they form on the way down - the brink is still smooth - and
+			// end in the boil, where the sheet must meet the pool)
+			float above_v = CUSTOM0.z * (1.0 / max(COLOR.b * COLOR.b, 0.01) - 1.0);
+			amp_r *= smoothstep(0.1, 1.0 + fall_rope_size, CUSTOM0.z) * smoothstep(0.1, 0.5 + body, above_v);
+			lift += (h_rope - 0.5) * amp_r;
+			v_rope = vec2(h_rope, (rb - ra) / (2.0 * e) * 1.6 * amp_r);
+			wob_amp *= 0.5;
+		}
+		lift += wob * wob_amp;
 	}
 	// columns of a falling sheet wander apart the longer they fly (low
 	// frequency: read once per vertex, not per pixel)
@@ -325,7 +360,10 @@ void vertex() {
 	if (CUSTOM0.x > 0.0) {
 		float ft_w = (CUSTOM0.x - TIME * (1.0 - 0.08 * (1.0 - COLOR.a))) * FALL_TEX_RATE;
 		float drift = textureLod(fall_tex, vec2(UV2.x * 0.07 + 0.31, ft_w * 0.21), 0.0).g - 0.5;
-		v_wander = drift * 1.1 * CUSTOM0.x * CUSTOM0.x;
+		// (with a volume they stop drifting apart after the first metres: on
+		// a high fall the drift would fold the pattern into rings)
+		float wander_t = CUSTOM0.x * CUSTOM0.x;
+		v_wander = drift * 1.1 * (fall_volume != 0 ? 0.4 * (1.0 - exp(-wander_t / 0.4)) : wander_t);
 	}
 	// the pool heaves where a fall lands in it
 	if (CUSTOM0.w > 0.001 && COLOR.b < 0.001) {
@@ -357,6 +395,20 @@ void fragment() {
 	float speed = length(flow);
 	float mask = fl.b;
 	float baked_depth = fl.a;
+	// Falls that carry a volume: the thickness is what the mesh was built
+	// with, and how far the sheet has broken up (1 = right through) is a
+	// matter of height against the amount of water, not of the share of the
+	// drop - a torrent over a weir lands whole, a trickle is drops half way.
+	// (the back of a body belongs to the fall from its very top: there it
+	// closes the gap between the surface and the rock the water leaves)
+	bool has_volume = v_volume.x > 0.0001 && (v_fall_t > 0.001 || v_shell < 0.5);
+	float broken = v_fall_t;
+	if (has_volume) {
+		baked_depth = v_volume.z + v_volume.w * 0.3;
+		if ((fall_volume & FALL_BREAKUP) != 0) {
+			broken = clamp(sqrt(v_volume.y) * 0.75, 0.0, 1.0);
+		}
+	}
 	float aer = ax.g;
 	float fall = smoothstep(0.3, 0.7, ax.a);
 
@@ -559,7 +611,7 @@ void fragment() {
 	// (it carries on over the brink: the first stretch of the drop is still
 	// the clear tongue, the sheet whitens as it takes in air further down)
 	float tongue = v_fall_t > 0.001
-		? 1.0 - smoothstep(0.04, 0.5, v_fall_t)
+		? 1.0 - smoothstep(0.04, 0.5, broken)
 		: smoothstep(0.07, 0.22, ax.a) * (1.0 - smoothstep(0.3, 0.6, ax.a));
 	cover *= mix(1.0, 0.12, tongue);
 	// and no bubbles in it yet: the glassy tongue is see-through
@@ -571,6 +623,16 @@ void fragment() {
 		float boil_n = texture(fall_tex, v_metric * vec2(0.31, 0.27) + vec2(0.0, -TIME * 0.17)).g;
 		cover = max(cover, clamp(v_plunge * (0.75 + 0.6 * boil_n), 0.0, 1.0));
 		aer = max(aer, v_plunge);
+#ifdef FLOW_TEXTURES
+		// The streak map keeps its gaps however much foam there is: right
+		// under the fall they are beaten full. Lumps that well up and roll
+		// outward close them, and tear open again as the churn dies away.
+		float lump_n = texture(fall_tex, v_metric.yx * vec2(0.73, 0.61) + vec2(-TIME * 0.31, 0.37)).g;
+		float lumps = boil_n * 0.6 + lump_n * 0.4;
+		float churn = smoothstep(0.06, 0.55, v_plunge + (lumps - 0.5) * 0.5) * smoothstep(0.018, 0.06, v_plunge);
+		cover = max(cover, churn * 0.96);
+		pattern = mix(pattern, max(pattern, 0.3 + 0.7 * lumps), churn);
+#endif
 	}
 	float foam = FOAM_COVER(pattern, cover) * step(0.001, cover);
 	// no painted line along the banks: foam needs a little water under it
@@ -837,7 +899,7 @@ void fragment() {
 	// whatever lies behind (the side of a ribbon over a low bank)
 	column = min(column, baked_depth + 0.12);
 	float edge = smoothstep(0.0, 0.03, column);
-	if (v_fall_t > 0.001) {
+	if (v_fall_t > 0.001 || has_volume) {
 		// a falling sheet has no bed under it: only its own thickness
 		edge = smoothstep(0.0, 0.04, min(thickness, baked_depth + 0.5));
 	}
@@ -851,7 +913,7 @@ void fragment() {
 	// Seen from below by a camera that is not in this water (standing under
 	// a ledge the river runs along, looking up at its brink): no deeper water
 	// column to look into, just a thin layer seen from behind.
-	bool outside_below = from_below && v_fall_t < 0.001
+	bool outside_below = from_below && v_fall_t < 0.001 && !has_volume
 		&& v_world.y - cam_pos.y > baked_depth + 0.35;
 	if (outside_below) {
 		thickness = min(thickness, baked_depth * 0.5);
@@ -1033,7 +1095,9 @@ void fragment() {
 		float fall_white = 0.0;
 		float fall_dens = 1.0;
 		float lower = 1.0 - v_shell;
-		if (fall_amt > 0.001) {
+		float flank = 0.0;
+		float side_cover = 0.0;
+		if (fall_amt > 0.001 || has_volume) {
 			// The texture rides with the water: its coordinate down the fall
 			// is the moment the water left the lip (time of flight minus
 			// now), so a feature keeps its place in the water and is
@@ -1051,26 +1115,85 @@ void fragment() {
 			// and speed; their product is the water passing per metre of
 			// width, and it runs out toward the sides of the fall. There the
 			// sheet frays: a whole film at the lip, then strands, then drops.
-			float q = baked_depth * speed;
+			float q = has_volume ? v_volume.x : baked_depth * speed;
 			float thin = 1.0 - smoothstep(0.015, 0.2, q);
-			thin = max(thin, 1.0 - smoothstep(0.0, 0.12, min(UV.x, 1.0 - UV.x)));
-			float t_down = smoothstep(0.03, 0.6, v_fall_t);
+			float side_thin = 1.0 - smoothstep(0.0, 0.12, min(UV.x, 1.0 - UV.x));
+			// (the side of a thick body is a wall of water, not a torn edge)
+			float fill = 0.0;
+			if (has_volume && (fall_volume & FALL_BREAKUP) != 0) {
+				fill = smoothstep(0.02, 0.2, v_volume.z + 0.25 * v_volume.w);
+				side_thin *= 1.0 - 0.85 * fill;
+			}
+			thin = max(thin, side_thin);
+			float t_down = smoothstep(0.03, 0.6, broken);
 			// drops: fine grain that is cut into beads along the fall
 			vec4 f3 = texture(fall_tex, fuv * vec2(3.1, 2.6) + vec2(0.11, 0.57));
 			float beads = clamp(f3.b * 1.5 - 0.1, 0.0, 1.0) * smoothstep(0.25, 0.6, f2.g + (f3.a - 0.5) * 0.5);
 			float edge_dens = mix(fall_dens, beads, 0.7 * t_down);
 			float dens_c = mix(fall_dens, edge_dens, thin);
 			// whole at the top, torn into strands and drops lower down
-			float er = mix(-0.3, 0.36, smoothstep(0.22, 1.0, v_fall_t)) + thin * mix(0.1, 0.62, t_down);
+			float er = mix(-0.3, 0.36, smoothstep(0.22, 1.0, broken)) + thin * mix(0.1, 0.62, t_down);
+			// torn water still hides what is behind it when there is enough
+			// of it: strands in front of strands
+			if (has_volume && (fall_volume & FALL_BREAKUP) != 0) {
+				// and a trickle thins to a veil of strands and drops, but
+				// does not vanish on the way down
+				er = mix(min(er, 0.42), -0.3, fill * 0.9);
+			}
 			fall_cover = smoothstep(er, er + mix(0.24, 0.12, thin), dens_c + 0.06);
 			fall_dens = mix(fall_dens, dens_c, thin * 0.6);
 			// (a rock parts the sheet below it; on the brink itself the water
 			// still closes round the rock, so the gap opens on the way down)
-			fall_cover *= 1.0 - 0.96 * smoothstep(0.05, 0.4, ax.b) * smoothstep(0.08, 0.4, v_fall_t);
+			// (with a volume the sheet can hang over cells the bake counts as
+			// pool: a wake there is the pool's, not a gap in the sheet)
+			float gap_w = has_volume ? fall : 1.0;
+			float parted = 1.0 - 0.96 * smoothstep(0.05, 0.4, ax.b) * smoothstep(0.08, 0.4, v_fall_t) * gap_w;
+			fall_cover *= parted;
 			// unbroken and clear at the lip, aerated white after a short fall
 			// (thin water between the strands stays translucent: you see the
 			// rock through it)
-			fall_white = smoothstep(0.0, 0.32, v_fall_t) * smoothstep(0.22, 0.72, fall_dens);
+			fall_white = smoothstep(0.0, 0.32, broken) * mix(smoothstep(0.22, 0.72, fall_dens), 1.0, fill * 0.4);
+			if ((fall_volume & FALL_ROPES) != 0 && has_volume) {
+				// the same pattern again at the size of the ropes: big water
+				// falls in big lumps, with the fine strands on them
+				vec4 fr = texture(fall_tex, vec2((v_metric.x + v_wander) * 0.16 / fall_rope_size + 0.61, ft * 0.8 + 0.13 * lower));
+				float lumps = fr.b * 0.6 + fr.g * 0.4;
+				fall_dens = clamp(mix(fall_dens, fall_dens * 0.55 + lumps * 0.6, 0.8 * fill)
+					+ (v_rope.x - 0.5) * 0.3, 0.0, 1.0);
+				// (the fine strands on the ropes keep them from looking like cloth)
+				sl.x += v_rope.y * 0.7 + (f2.r - 0.5) * 1.1;
+			}
+			// The back of a thick body has just been dragged over the rock, and
+			// its sides over the banks: both are torn white from the brink on,
+			// while the middle of its front is still clear. (Left clear, the
+			// body looks hollow from the side: glass with the cliff in it.)
+			if (has_volume && (fall_volume & FALL_BREAKUP) != 0) {
+				float heavy = smoothstep(0.3, 0.9, fall_rope_size);
+				// (the sides are where the flow runs out, against its mean, which
+				// is what the ropes are sized by: see WaterRiver._rope_size)
+				float q_mean = pow(fall_rope_size / 1.3, 2.5);
+				flank = heavy * max(lower, 1.0 - smoothstep(0.3, 0.95, v_volume.x / q_mean));
+				// (and so is the inside of its front, where an eye beside the
+				// fall looks in past the thin edge)
+				if (from_below) {
+					flank = heavy;
+				}
+				if (flank * lower > 0.01) {
+					// (at the brink the back spans the whole depth of the river
+					// in a moment of flight: its strands run straight down)
+					vec2 buv = vec2((v_world.x + v_world.z) * 0.33, -v_world.y * 0.22 - TIME * FALL_TEX_RATE * 0.5);
+					vec4 b1 = texture(fall_tex, buv);
+					vec4 b2 = texture(fall_tex, buv * vec2(2.7, 1.6) + vec2(0.37, 0.21));
+					fall_dens = mix(fall_dens, clamp(b1.b * 0.5 + b2.b * 0.5 + (b1.g - 0.5) * 0.4, 0.0, 1.0),
+						exp(-v_flight.z * 1.2) * lower * flank);
+				}
+				float torn_w = flank * max(lower, smoothstep(-0.02, 0.02, v_fall_t));
+				fall_white = max(fall_white, torn_w * mix(0.75, 1.0, smoothstep(0.15, 0.6, fall_dens)));
+				// (the slack water along a bank is no rock that parts the side)
+				parted = mix(1.0, parted, smoothstep(0.4, 0.8, v_volume.x / q_mean));
+				side_cover = torn_w * parted;
+				fall_cover = max(fall_cover, side_cover);
+			}
 			// Its foot is not a sheet any more: where it hits the pool the
 			// water explodes into a boiling wall of white that hides the
 			// line where the sheet meets the surface. The boil's top edge is
@@ -1080,16 +1203,21 @@ void fragment() {
 			float above = v_flight.z * (1.0 / max(v_fall_t * v_fall_t, 0.01) - 1.0);
 			// (only the last metre or so of the sheet can boil: the rest
 			// skips the two reads)
-			if ((above < 1.2 && v_fall_t > 0.5) || v_plunge > 0.001) {
+			// (the harder the water lands the higher it boils)
+			float hard = 1.0;
+			if (has_volume && (fall_volume & FALL_IMPACT) != 0) {
+				hard = clamp(pow(v_volume.x * (above + v_flight.z) * 0.5, 0.35), 0.4, 3.0);
+			}
+			if ((above < 1.2 * hard && v_fall_t > 0.5) || v_plunge > 0.001) {
 				vec4 fb1 = texture(fall_tex, vec2(v_metric.x * 0.23 + 0.13, above * 0.21 + TIME * 0.09));
 				vec4 fb2 = texture(fall_tex, vec2(v_metric.x * 0.53 + 0.57, above * 0.47 + TIME * 0.23));
 				float heave = (fb1.g - 0.5) * 0.5 + (fb2.g - 0.5) * 0.3;
 				// (v_plunge: the strip where the sheet's foot meets the pool,
 				// whose fall progress blends back to 0, is all boil)
-				float boil = max((1.0 - smoothstep(0.2, 0.75, above + heave)) * smoothstep(0.5, 0.8, v_fall_t) * fall_amt,
+				float boil = max((1.0 - smoothstep(0.2, 0.75, above / hard + heave)) * smoothstep(0.5, 0.8, v_fall_t) * fall_amt,
 					smoothstep(0.3, 0.8, v_plunge));
 				float boil_d = clamp(fb1.g * 0.5 + fb2.b * 0.5 + 0.2, 0.0, 1.0);
-				fall_cover = mix(fall_cover, smoothstep(0.15, 0.45, boil_d), boil);
+				fall_cover = mix(fall_cover, max(smoothstep(0.15, 0.45, boil_d), max(fill, side_cover)), boil);
 				fall_white = mix(fall_white, smoothstep(0.1, 0.6, boil_d), boil);
 				fall_dens = mix(fall_dens, boil_d, boil);
 			}
@@ -1125,6 +1253,12 @@ void fragment() {
 			if (from_below) {
 				n_world = -n_world;
 			}
+			// (the back is bent too tightly to be lit by its own normals, and
+			// white water is lit through: it takes the light that falls on the
+			// front, a little from its own side. Lit from behind alone it
+			// would only get the sky, and be blue)
+			vec3 flank_n = -v_norm0 - v_side * clamp((UV.x - 0.5) * 5.0, -1.0, 1.0) * 0.35 + vec3(0.0, 0.4, 0.0);
+			n_world = normalize(mix(n_world, normalize(flank_n + v_side * (fall_dens - 0.5) * 0.5), flank * lower));
 		}
 
 		// --- compose through Godot's lighting --------------------------------------
@@ -1167,14 +1301,19 @@ void fragment() {
 		// of the upper one
 		float sheet_d = smoothstep(0.3, 0.92, fall_dens);
 		vec3 sheet_col = s_foam_color * mix(vec3(1.0), water_hue, tint_k * mix(0.75, 0.25, sheet_d)) * mix(0.52, 0.88, sheet_d);
+		if (has_volume) {
+			// light scatters through a thick body of white water: the hollows
+			// between its strands are not as dark as holes in a thin sheet
+			sheet_col = mix(sheet_col, s_foam_color * 0.86, 0.35 * smoothstep(0.05, 0.6, v_volume.w + v_volume.z));
+		}
 		sheet_col *= mix(1.0, 0.8, lower);
 #ifdef FLOW_TEXTURES
 		foam_col *= mix(1.0, mix(0.62, 1.1, smoothstep(0.45, 0.95, bub.g)), bub_w);
 #elif defined(FOAM_BUBBLES) && !defined(STYLIZED)
 		foam_col *= mix(1.0, clamp((bub.g - 0.86) * 3.0 + 0.96, 0.4, 1.06), bub_w);
 #endif
-		foam_col = mix(foam_col, sheet_col, fall_amt);
-		foam_a = mix(foam_a, fall_white * 0.97, fall_amt);
+		foam_col = mix(foam_col, sheet_col, max(fall_amt, flank * max(lower, smoothstep(-0.02, 0.02, v_fall_t))));
+		foam_a = mix(foam_a, fall_white * 0.97, max(fall_amt, flank * max(lower, smoothstep(-0.02, 0.02, v_fall_t))));
 		albedo = mix(albedo, foam_col, foam_a);
 		emission *= 1.0 - foam_a;
 		float rough = clamp(s_roughness + speed * 0.015, 0.0, 1.0);
@@ -1195,6 +1334,8 @@ void fragment() {
 		rough = mix(rough, 0.95, fall_a);
 		spec = mix(spec, 0.08, fall_a);
 		BACKLIGHT = vec3(0.28) * fall_a;
+		// (they face the rock, not the sky: no blue mirror in them)
+		spec *= 1.0 - flank;
 
 		// (a falling sheet is seen from either side as what it is; the
 		// under-water look only applies to a real water surface seen from below)
@@ -1234,7 +1375,7 @@ void fragment() {
 		// strip of missing water along a bank at the ribbon's side)
 		float rim = smoothstep(0.0, 0.5 / 48.0, min(UV.x, 1.0 - UV.x));
 		ALPHA = clamp(edge, 0.0, 1.0) * rim * mix(1.0, fall_cover, max(fall_amt, in_air))
-			* mix(1.0, in_air, lower) * (outside_below ? 0.4 : 1.0);
+			* mix(1.0, max(in_air, flank), lower) * (outside_below ? 0.4 : 1.0);
 		NORMAL = normalize((VIEW_MATRIX * vec4(n_world, 0.0)).xyz);
 #ifdef SSR
 		// mirror the surroundings in smooth water (not in foam or falls)
