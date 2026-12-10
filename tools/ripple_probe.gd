@@ -5,6 +5,7 @@ extends Node
 ## Walks the demo player through the stream and reads the ripple heights
 ## back: the wake must stay a ripple, never a trough down to the bed.
 ## Run: godot --path . res://tools/ripple_probe.tscn
+##      [--rendering-method gl_compatibility]
 
 var _demo: Node
 
@@ -34,12 +35,18 @@ func _run() -> void:
 			p.global_position = rv.global_transform * (f["pos"] as Vector3) + Vector3.DOWN * 0.2
 			p.velocity = Vector3.ZERO
 			await get_tree().physics_frame
-		var rid: RID = sim.output_rd_texture()
-		if not rid.is_valid():
-			print("ripples asleep")
-			continue
-		var rd := RenderingServer.get_rendering_device()
-		var bytes := rd.texture_get_data(rid, 0)
+		var bytes: PackedByteArray
+		if sim.get("_compat"):
+			# Compatibility: read the viewport the last step drew
+			var img: Image = sim._vps[sim._current].get_texture().get_image()
+			img.convert(Image.FORMAT_RGBAH)
+			bytes = img.get_data()
+		else:
+			var rid: RID = sim.output_rd_texture()
+			if not rid.is_valid():
+				print("ripples asleep")
+				continue
+			bytes = RenderingServer.get_rendering_device().texture_get_data(rid, 0)
 		var rect: Vector4 = sim.world_rect()
 		var n := int(rect.w)
 		var lo := 0.0
