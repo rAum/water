@@ -13,6 +13,7 @@ extends CanvasLayer
 ##   L    drop a floating log at the LogSpawn marker (if the scene has one)
 ##   [ ]  less / more water: scales every river's discharge and re-bakes the
 ##        flow at runtime (WaterRiver.discharge; junction chains re-solve in order)
+##   N    next scene, in the walkable tour (TOUR: the demo and the cascade)
 ##   H    show / hide the full help
 
 @export var title := "Flowing Water example"
@@ -21,6 +22,8 @@ extends CanvasLayer
 
 const STYLES := ["spring", "clear_mountain", "glacial", "lowland", "peat", "muddy", "rapids", "stylized", "toon"]
 const LOG_SCENE := "res://examples/shared/log.tscn"
+## Walkable scenes N cycles through (the web demo ships these two).
+const TOUR := ["res://examples/demo/demo.tscn", "res://examples/09_cascade.tscn"]
 var _style_idx := 0
 var _rain_step := 0
 var _label: Label
@@ -60,6 +63,8 @@ func _refresh() -> void:
 			keys += "\nWalk into logs to push them   E pick up / drop   F throw"
 		else:
 			keys += "\nLeft-click a log to shove it"
+		if _tour_index() >= 0:
+			keys += "   N next scene"
 		keys += "   H full help"
 	_label.text = "%s\n%s\n%s%s" % [title, description, keys, ("\n" + _status) if _status != "" else ""]
 
@@ -183,6 +188,13 @@ func _toggle_flow_textures(bodies: Array) -> String:
 	return "water detail: " + ("painted maps riding the current" if on else "procedural")
 
 
+## This scene's place in TOUR, or -1.
+func _tour_index() -> int:
+	# (the UI sits on the scene's root; current_scene is not set yet when
+	# a changed-to scene's _ready runs)
+	return TOUR.find(get_parent().scene_file_path)
+
+
 func _unhandled_input(event: InputEvent) -> void:
 	if not (event is InputEventKey) or not event.pressed or event.echo:
 		return
@@ -232,6 +244,11 @@ func _unhandled_input(event: InputEvent) -> void:
 			return
 		KEY_H:
 			_help = not _help
+		KEY_N:
+			var i := _tour_index()
+			if i >= 0:
+				get_tree().change_scene_to_file.call_deferred(TOUR[(i + 1) % TOUR.size()])
+				_status = "loading..."
 		KEY_L:
 			var spawn := _spawn()
 			if spawn != null:

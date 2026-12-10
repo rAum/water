@@ -86,6 +86,8 @@ func _specs() -> Array:
 		}],
 		"log_spawn": ["Stream", 3.0],
 		"player": ["Stream", 60.0, 4.0],
+		# start looking up the gully at the falls, not down the stream
+		"player_yaw": 0.0,
 		"camera": [Vector3(5.5, 10.6, 60.0), Vector3(0.0, 11.0, 40.0)],
 	})
 
@@ -1115,7 +1117,10 @@ func _build(spec: Dictionary) -> void:
 	if spec.has("player"):
 		var pp := _place(spec["player"], rivers)
 		pp.y = _grid_sample(_grid_h, pp.x, pp.z) + 0.2
-		root.add_child(_make_player(pp))
+		var player := _make_player(pp)
+		if spec.has("player_yaw"):
+			player.rotation.y = spec["player_yaw"]
+		root.add_child(player)
 	else:
 		var cam := Camera3D.new()
 		cam.name = "Camera"
