@@ -401,12 +401,12 @@ points = PackedVector3Array(0.22630173, 0.040619757, 0.35915858, -0.39422262, 2.
 [sub_resource type="ConvexPolygonShape3D" id="ConvexPolygonShape3D_7gdf7"]
 points = PackedVector3Array(-0.10108886, 0.5292515, 0.41191193, -0.45837054, 0.21994139, -0.6121165, -0.5405118, 0.111591436, -0.55930746, 0.82857776, 0.07146181, 0.09462088, -0.6284589, -0.014286212, 0.5231652, 0.48733488, 0.5067036, -0.14635089, -0.791444, 0.38023478, 0.11335562, 0.6623398, 0.35402766, 0.299326, 0, 0.039405167, -0.4372587, -0.42851913, 0.3856997, -0.5909242, 0.6310474, 0.38000497, -0.2813082, -0.13014425, 0.6136753, 0.29398218, -0.56622356, 0.32771266, 0.60138094, 0.50373566, 0.009315972, 0.35261744, 0.8351442, 0.46235994, 0.16973785, -0.88241285, 0.21782047, -0.156899, 0.076508634, 0.60811657, 0.032954462, -0.26727462, 0.060385164, 0.5693055, -0.8856778, 0.12858427, 0.00891202, -0.72944736, 0.4088368, 0.35939267, 0.07822723, 0.27512673, -0.5146103, 0.61929625, 0.0585137, 0.3581324, -0.6272992, 0.109740295, -0.53709275, 0.1555443, 0.01593638, -0.25170007, -0.29122835, 0.43344823, 0.53759307, 0.63152987, 0.53793514, 0.19196597, -0.4186526, 0.53667766, 0.45248905, -0.26092666, 0.040329207, -0.46190095, 0.8719543, 0.4096293, 0.008253079, -0.87395513, 0.24604559, 0.17213477, -0.628073, 0.1367876, 0.6091721, 0.3300062, 0.55543226, -0.119482584)
 
-[node name="09Cascade" type="Node3D" unique_id=1017213700]
+[node name="09Cascade" type="Node3D" unique_id=853967601]
 
-[node name="Environment" type="WorldEnvironment" parent="." unique_id=351976262]
+[node name="Environment" type="WorldEnvironment" parent="." unique_id=230151211]
 environment = ExtResource("1_jlctm")
 
-[node name="Sun" type="DirectionalLight3D" parent="." unique_id=1440344258]
+[node name="Sun" type="DirectionalLight3D" parent="." unique_id=487759325]
 transform = Transform3D(0.57357645, 0.52654076, -0.62750685, 0, 0.76604444, 0.6427876, 0.81915206, -0.3686878, 0.43938506, 0, 0, 0)
 light_color = Color(1, 0.96, 0.88, 1)
 light_energy = 1.55
@@ -415,1271 +415,1272 @@ shadow_enabled = true
 shadow_blur = 1.4
 directional_shadow_max_distance = 110.0
 
-[node name="Stream" type="Path3D" parent="." unique_id=529516126]
+[node name="Stream" type="Path3D" parent="." unique_id=131629648]
 curve = SubResource("Curve3D_yaqxm")
 script = ExtResource("2_n1gu1")
 widths = PackedFloat32Array(2.2, 2.2, 2.2, 2.2, 2.2, 3.2752, 3.3376, 3.4, 3.4, 3.4, 3.4, 3.4, 3.4, 3.4, 3.4, 3.2125, 2.3875, 2.2, 2.2, 2.2, 2.2, 2.2, 2.2, 2.2, 2.2)
 style = ExtResource("3_mhqtp")
 discharge = 2.6
+fall_volume = 63
 baked_segments = Array[ExtResource("4_ramvo")]([ExtResource("5_biehr")])
 
-[node name="Terrain" type="MeshInstance3D" parent="." unique_id=1213864812]
+[node name="Terrain" type="MeshInstance3D" parent="." unique_id=194212190]
 mesh = ExtResource("6_c7nd1")
 
-[node name="TerrainBody" type="StaticBody3D" parent="Terrain" unique_id=68799622]
+[node name="TerrainBody" type="StaticBody3D" parent="Terrain" unique_id=1502114163]
 
-[node name="Shape" type="CollisionShape3D" parent="Terrain/TerrainBody" unique_id=2065247404]
+[node name="Shape" type="CollisionShape3D" parent="Terrain/TerrainBody" unique_id=1727069739]
 shape = ExtResource("7_oyan0")
 
-[node name="Rocks" type="Node3D" parent="." unique_id=823438678]
+[node name="Rocks" type="Node3D" parent="." unique_id=387026898]
 
-[node name="Rock1" type="StaticBody3D" parent="Rocks" unique_id=1308855033]
+[node name="Rock1" type="StaticBody3D" parent="Rocks" unique_id=1484713822]
 transform = Transform3D(0.17977247, 0, -0.9837082, 0, 1, 0, 0.9837082, 0, 0.17977247, 1.2644439, 5.6931906, -37.518932)
 
-[node name="Mesh" type="MeshInstance3D" parent="Rocks/Rock1" unique_id=2099396370]
+[node name="Mesh" type="MeshInstance3D" parent="Rocks/Rock1" unique_id=1014645663]
 transform = Transform3D(0.19420628, 0, 0, 0, 0.19420628, 0, 0, 0, 0.19420628, 0, 0, 0)
 mesh = ExtResource("8_dllcq")
 
-[node name="Shape" type="CollisionShape3D" parent="Rocks/Rock1" unique_id=306164105]
+[node name="Shape" type="CollisionShape3D" parent="Rocks/Rock1" unique_id=1428519003]
 shape = SubResource("ConvexPolygonShape3D_whqyn")
 
-[node name="Rock2" type="StaticBody3D" parent="Rocks" unique_id=998828974]
+[node name="Rock2" type="StaticBody3D" parent="Rocks" unique_id=185799400]
 transform = Transform3D(-0.96484745, 0, 0.26281068, 0, 1, 0, -0.26281068, 0, -0.96484745, 1.9102999, -3.6108942, 32.34007)
 
-[node name="Mesh" type="MeshInstance3D" parent="Rocks/Rock2" unique_id=1015544433]
+[node name="Mesh" type="MeshInstance3D" parent="Rocks/Rock2" unique_id=293769551]
 transform = Transform3D(0.22610916, 0, 0, 0, 0.22610916, 0, 0, 0, 0.22610916, 0, 0, 0)
 mesh = ExtResource("9_xcq3r")
 
-[node name="Shape" type="CollisionShape3D" parent="Rocks/Rock2" unique_id=738056035]
+[node name="Shape" type="CollisionShape3D" parent="Rocks/Rock2" unique_id=1033337187]
 shape = SubResource("ConvexPolygonShape3D_a0ukb")
 
-[node name="Rock3" type="StaticBody3D" parent="Rocks" unique_id=1819247433]
+[node name="Rock3" type="StaticBody3D" parent="Rocks" unique_id=498642291]
 transform = Transform3D(-0.99459094, 0, 0.10386954, 0, 1, 0, -0.10386954, 0, -0.99459094, -3.9881864, -2.43744, 5.129303)
 
-[node name="Mesh" type="MeshInstance3D" parent="Rocks/Rock3" unique_id=4333902]
+[node name="Mesh" type="MeshInstance3D" parent="Rocks/Rock3" unique_id=1990457316]
 transform = Transform3D(0.4250344, 0, 0, 0, 0.4250344, 0, 0, 0, 0.4250344, 0, 0, 0)
 mesh = ExtResource("10_vtxw7")
 
-[node name="Shape" type="CollisionShape3D" parent="Rocks/Rock3" unique_id=870822563]
+[node name="Shape" type="CollisionShape3D" parent="Rocks/Rock3" unique_id=304748457]
 shape = SubResource("ConvexPolygonShape3D_uxjjx")
 
-[node name="Rock4" type="StaticBody3D" parent="Rocks" unique_id=1267480100]
+[node name="Rock4" type="StaticBody3D" parent="Rocks" unique_id=482932067]
 transform = Transform3D(0.50231564, 0, -0.86468434, 0, 1, 0, 0.86468434, 0, 0.50231564, 1.4493134, 5.0273204, -26.804083)
 
-[node name="Mesh" type="MeshInstance3D" parent="Rocks/Rock4" unique_id=2125636334]
+[node name="Mesh" type="MeshInstance3D" parent="Rocks/Rock4" unique_id=1257052674]
 transform = Transform3D(0.33563194, 0, 0, 0, 0.33563194, 0, 0, 0, 0.33563194, 0, 0, 0)
 mesh = ExtResource("11_1uw3n")
 
-[node name="Shape" type="CollisionShape3D" parent="Rocks/Rock4" unique_id=2102285426]
+[node name="Shape" type="CollisionShape3D" parent="Rocks/Rock4" unique_id=1203351089]
 shape = SubResource("ConvexPolygonShape3D_am7s8")
 
-[node name="Rock5" type="StaticBody3D" parent="Rocks" unique_id=1070590206]
+[node name="Rock5" type="StaticBody3D" parent="Rocks" unique_id=1707194970]
 transform = Transform3D(-0.9976613, 0, 0.06835197, 0, 1, 0, -0.06835197, 0, -0.9976613, 2.123461, -3.2520015, 25.58723)
 
-[node name="Mesh" type="MeshInstance3D" parent="Rocks/Rock5" unique_id=236467197]
+[node name="Mesh" type="MeshInstance3D" parent="Rocks/Rock5" unique_id=688639214]
 transform = Transform3D(0.5463748, 0, 0, 0, 0.5463748, 0, 0, 0, 0.5463748, 0, 0, 0)
 mesh = ExtResource("12_j4ume")
 
-[node name="Shape" type="CollisionShape3D" parent="Rocks/Rock5" unique_id=1695658335]
+[node name="Shape" type="CollisionShape3D" parent="Rocks/Rock5" unique_id=2026743864]
 shape = SubResource("ConvexPolygonShape3D_hldvm")
 
-[node name="Rock6" type="StaticBody3D" parent="Rocks" unique_id=626914456]
+[node name="Rock6" type="StaticBody3D" parent="Rocks" unique_id=1239957999]
 transform = Transform3D(-0.74529797, 0, 0.66673154, 0, 1, 0, -0.66673154, 0, -0.74529797, 0.840426, -2.6484938, 13.1148815)
 
-[node name="Mesh" type="MeshInstance3D" parent="Rocks/Rock6" unique_id=1788765331]
+[node name="Mesh" type="MeshInstance3D" parent="Rocks/Rock6" unique_id=1864285503]
 transform = Transform3D(0.5802213, 0, 0, 0, 0.5802213, 0, 0, 0, 0.5802213, 0, 0, 0)
 mesh = ExtResource("13_gqc62")
 
-[node name="Shape" type="CollisionShape3D" parent="Rocks/Rock6" unique_id=1942053856]
+[node name="Shape" type="CollisionShape3D" parent="Rocks/Rock6" unique_id=466930759]
 shape = SubResource("ConvexPolygonShape3D_iqwei")
 
-[node name="Rock7" type="StaticBody3D" parent="Rocks" unique_id=712051803]
+[node name="Rock7" type="StaticBody3D" parent="Rocks" unique_id=1191369972]
 transform = Transform3D(-0.94263095, 0, 0.33383664, 0, 1, 0, -0.33383664, 0, -0.94263095, 0.63582176, -2.5553596, 11.141637)
 
-[node name="Mesh" type="MeshInstance3D" parent="Rocks/Rock7" unique_id=576767333]
+[node name="Mesh" type="MeshInstance3D" parent="Rocks/Rock7" unique_id=1772470695]
 transform = Transform3D(0.5214391, 0, 0, 0, 0.5214391, 0, 0, 0, 0.5214391, 0, 0, 0)
 mesh = ExtResource("14_y0cuy")
 
-[node name="Shape" type="CollisionShape3D" parent="Rocks/Rock7" unique_id=936055913]
+[node name="Shape" type="CollisionShape3D" parent="Rocks/Rock7" unique_id=2089997106]
 shape = SubResource("ConvexPolygonShape3D_iibos")
 
-[node name="Rock8" type="StaticBody3D" parent="Rocks" unique_id=1134611760]
+[node name="Rock8" type="StaticBody3D" parent="Rocks" unique_id=1620211861]
 transform = Transform3D(-0.06777254, 0, 0.9977008, 0, 1, 0, -0.9977008, 0, -0.06777254, 1.5199322, -3.0079353, 20.31099)
 
-[node name="Mesh" type="MeshInstance3D" parent="Rocks/Rock8" unique_id=332401291]
+[node name="Mesh" type="MeshInstance3D" parent="Rocks/Rock8" unique_id=2096623929]
 transform = Transform3D(0.31172317, 0, 0, 0, 0.31172317, 0, 0, 0, 0.31172317, 0, 0, 0)
 mesh = ExtResource("15_uunin")
 
-[node name="Shape" type="CollisionShape3D" parent="Rocks/Rock8" unique_id=1927972373]
+[node name="Shape" type="CollisionShape3D" parent="Rocks/Rock8" unique_id=55903979]
 shape = SubResource("ConvexPolygonShape3D_bmoay")
 
-[node name="Rock9" type="StaticBody3D" parent="Rocks" unique_id=1391655018]
+[node name="Rock9" type="StaticBody3D" parent="Rocks" unique_id=680979362]
 transform = Transform3D(0.3997905, 0, -0.91660655, 0, 1, 0, 0.91660655, 0, 0.3997905, 1.0537237, -2.947341, 19.865353)
 
-[node name="Mesh" type="MeshInstance3D" parent="Rocks/Rock9" unique_id=1728101993]
+[node name="Mesh" type="MeshInstance3D" parent="Rocks/Rock9" unique_id=493813613]
 transform = Transform3D(0.17416999, 0, 0, 0, 0.17416999, 0, 0, 0, 0.17416999, 0, 0, 0)
 mesh = ExtResource("16_ps6ic")
 
-[node name="Shape" type="CollisionShape3D" parent="Rocks/Rock9" unique_id=1957206013]
+[node name="Shape" type="CollisionShape3D" parent="Rocks/Rock9" unique_id=430254714]
 shape = SubResource("ConvexPolygonShape3D_iaamg")
 
-[node name="Rock10" type="StaticBody3D" parent="Rocks" unique_id=889727891]
+[node name="Rock10" type="StaticBody3D" parent="Rocks" unique_id=960003632]
 transform = Transform3D(-0.9604879, 0, -0.27832177, 0, 1, 0, 0.27832177, 0, -0.9604879, 2.4491782, 5.2230887, -28.09594)
 
-[node name="Mesh" type="MeshInstance3D" parent="Rocks/Rock10" unique_id=1539559085]
+[node name="Mesh" type="MeshInstance3D" parent="Rocks/Rock10" unique_id=306427507]
 transform = Transform3D(0.37008655, 0, 0, 0, 0.37008655, 0, 0, 0, 0.37008655, 0, 0, 0)
 mesh = ExtResource("9_xcq3r")
 
-[node name="Shape" type="CollisionShape3D" parent="Rocks/Rock10" unique_id=533679028]
+[node name="Shape" type="CollisionShape3D" parent="Rocks/Rock10" unique_id=1375177074]
 shape = SubResource("ConvexPolygonShape3D_o73p7")
 
-[node name="Rock11" type="StaticBody3D" parent="Rocks" unique_id=179968775]
+[node name="Rock11" type="StaticBody3D" parent="Rocks" unique_id=1249155431]
 transform = Transform3D(-0.35815972, 0, 0.9336603, 0, 1, 0, -0.9336603, 0, -0.35815972, 2.4302258, 5.2752786, -31.916609)
 
-[node name="Mesh" type="MeshInstance3D" parent="Rocks/Rock11" unique_id=1778821507]
+[node name="Mesh" type="MeshInstance3D" parent="Rocks/Rock11" unique_id=1091284950]
 transform = Transform3D(0.6243134, 0, 0, 0, 0.6243134, 0, 0, 0, 0.6243134, 0, 0, 0)
 mesh = ExtResource("17_1v5kf")
 
-[node name="Shape" type="CollisionShape3D" parent="Rocks/Rock11" unique_id=1104053718]
+[node name="Shape" type="CollisionShape3D" parent="Rocks/Rock11" unique_id=952387341]
 shape = SubResource("ConvexPolygonShape3D_cur1o")
 
-[node name="Rock12" type="StaticBody3D" parent="Rocks" unique_id=1740881234]
+[node name="Rock12" type="StaticBody3D" parent="Rocks" unique_id=1620303131]
 transform = Transform3D(-0.50394994, 0, -0.8637329, 0, 1, 0, 0.8637329, 0, -0.50394994, 2.1142159, -3.4514258, 30.01789)
 
-[node name="Mesh" type="MeshInstance3D" parent="Rocks/Rock12" unique_id=363443950]
+[node name="Mesh" type="MeshInstance3D" parent="Rocks/Rock12" unique_id=316611076]
 transform = Transform3D(0.4476876, 0, 0, 0, 0.4476876, 0, 0, 0, 0.4476876, 0, 0, 0)
 mesh = ExtResource("13_gqc62")
 
-[node name="Shape" type="CollisionShape3D" parent="Rocks/Rock12" unique_id=1326362227]
+[node name="Shape" type="CollisionShape3D" parent="Rocks/Rock12" unique_id=1797980619]
 shape = SubResource("ConvexPolygonShape3D_o5fsd")
 
-[node name="Rock13" type="StaticBody3D" parent="Rocks" unique_id=1015007888]
+[node name="Rock13" type="StaticBody3D" parent="Rocks" unique_id=2107118594]
 transform = Transform3D(-0.6396771, 0, 0.76864374, 0, 1, 0, -0.76864374, 0, -0.6396771, 3.0941997, -3.4523761, 32.028225)
 
-[node name="Mesh" type="MeshInstance3D" parent="Rocks/Rock13" unique_id=594918041]
+[node name="Mesh" type="MeshInstance3D" parent="Rocks/Rock13" unique_id=1243577627]
 transform = Transform3D(0.4830061, 0, 0, 0, 0.4830061, 0, 0, 0, 0.4830061, 0, 0, 0)
 mesh = ExtResource("13_gqc62")
 
-[node name="Shape" type="CollisionShape3D" parent="Rocks/Rock13" unique_id=1383413886]
+[node name="Shape" type="CollisionShape3D" parent="Rocks/Rock13" unique_id=402221273]
 shape = SubResource("ConvexPolygonShape3D_mtp1n")
 
-[node name="Rock14" type="StaticBody3D" parent="Rocks" unique_id=1479332410]
+[node name="Rock14" type="StaticBody3D" parent="Rocks" unique_id=183778688]
 transform = Transform3D(0.9479682, 0, 0.31836507, 0, 1, 0, -0.31836507, 0, 0.9479682, -4.1208086, -2.3630092, 6.411549)
 
-[node name="Mesh" type="MeshInstance3D" parent="Rocks/Rock14" unique_id=1407066426]
+[node name="Mesh" type="MeshInstance3D" parent="Rocks/Rock14" unique_id=710756524]
 transform = Transform3D(0.1516111, 0, 0, 0, 0.1516111, 0, 0, 0, 0.1516111, 0, 0, 0)
 mesh = ExtResource("18_d1cq5")
 
-[node name="Shape" type="CollisionShape3D" parent="Rocks/Rock14" unique_id=70901095]
+[node name="Shape" type="CollisionShape3D" parent="Rocks/Rock14" unique_id=1326472555]
 shape = SubResource("ConvexPolygonShape3D_u0b8o")
 
-[node name="Rock15" type="StaticBody3D" parent="Rocks" unique_id=1968360811]
+[node name="Rock15" type="StaticBody3D" parent="Rocks" unique_id=600011409]
 transform = Transform3D(0.98325765, 0, -0.18222074, 0, 1, 0, 0.18222074, 0, 0.98325765, -1.0831735, 4.7574053, -24.608706)
 
-[node name="Mesh" type="MeshInstance3D" parent="Rocks/Rock15" unique_id=1642118641]
+[node name="Mesh" type="MeshInstance3D" parent="Rocks/Rock15" unique_id=766083630]
 transform = Transform3D(0.49656588, 0, 0, 0, 0.49656588, 0, 0, 0, 0.49656588, 0, 0, 0)
 mesh = ExtResource("17_1v5kf")
 
-[node name="Shape" type="CollisionShape3D" parent="Rocks/Rock15" unique_id=1142064461]
+[node name="Shape" type="CollisionShape3D" parent="Rocks/Rock15" unique_id=1044240231]
 shape = SubResource("ConvexPolygonShape3D_c5rsu")
 
-[node name="Rock16" type="StaticBody3D" parent="Rocks" unique_id=1538353923]
+[node name="Rock16" type="StaticBody3D" parent="Rocks" unique_id=1605250570]
 transform = Transform3D(0.9825627, 0, 0.18593134, 0, 1, 0, -0.18593134, 0, 0.9825627, 0.8104241, 4.5342503, -22.744734)
 
-[node name="Mesh" type="MeshInstance3D" parent="Rocks/Rock16" unique_id=352732770]
+[node name="Mesh" type="MeshInstance3D" parent="Rocks/Rock16" unique_id=1935895000]
 transform = Transform3D(0.29113713, 0, 0, 0, 0.29113713, 0, 0, 0, 0.29113713, 0, 0, 0)
 mesh = ExtResource("8_dllcq")
 
-[node name="Shape" type="CollisionShape3D" parent="Rocks/Rock16" unique_id=1751688008]
+[node name="Shape" type="CollisionShape3D" parent="Rocks/Rock16" unique_id=618329240]
 shape = SubResource("ConvexPolygonShape3D_q278h")
 
-[node name="Rock17" type="StaticBody3D" parent="Rocks" unique_id=750646890]
+[node name="Rock17" type="StaticBody3D" parent="Rocks" unique_id=1688939265]
 transform = Transform3D(0.15359238, 0, 0.98813426, 0, 1, 0, -0.98813426, 0, 0.15359238, 0.43953007, 3.4881186, -21.701624)
 
-[node name="Mesh" type="MeshInstance3D" parent="Rocks/Rock17" unique_id=537279236]
+[node name="Mesh" type="MeshInstance3D" parent="Rocks/Rock17" unique_id=1468233174]
 transform = Transform3D(0.78991795, 0, 0, 0, 0.78991795, 0, 0, 0, 0.78991795, 0, 0, 0)
 mesh = ExtResource("12_j4ume")
 
-[node name="Shape" type="CollisionShape3D" parent="Rocks/Rock17" unique_id=485561040]
+[node name="Shape" type="CollisionShape3D" parent="Rocks/Rock17" unique_id=1438286420]
 shape = SubResource("ConvexPolygonShape3D_rb1jq")
 
-[node name="Rock18" type="StaticBody3D" parent="Rocks" unique_id=1334559981]
+[node name="Rock18" type="StaticBody3D" parent="Rocks" unique_id=292368790]
 transform = Transform3D(-0.5105077, 0, 0.8598732, 0, 1, 0, -0.8598732, 0, -0.5105077, 1.1718287, 2.6648202, -20.967623)
 
-[node name="Mesh" type="MeshInstance3D" parent="Rocks/Rock18" unique_id=2008842871]
+[node name="Mesh" type="MeshInstance3D" parent="Rocks/Rock18" unique_id=2016772856]
 transform = Transform3D(0.36361554, 0, 0, 0, 0.36361554, 0, 0, 0, 0.36361554, 0, 0, 0)
 mesh = ExtResource("18_d1cq5")
 
-[node name="Shape" type="CollisionShape3D" parent="Rocks/Rock18" unique_id=806823034]
+[node name="Shape" type="CollisionShape3D" parent="Rocks/Rock18" unique_id=1018095263]
 shape = SubResource("ConvexPolygonShape3D_0uv8x")
 
-[node name="Rock19" type="StaticBody3D" parent="Rocks" unique_id=1919233411]
+[node name="Rock19" type="StaticBody3D" parent="Rocks" unique_id=52797250]
 transform = Transform3D(-0.021745203, 0, 0.99976355, 0, 1, 0, -0.99976355, 0, -0.021745203, 1.4964454, 2.6340134, -20.045254)
 
-[node name="Mesh" type="MeshInstance3D" parent="Rocks/Rock19" unique_id=245746771]
+[node name="Mesh" type="MeshInstance3D" parent="Rocks/Rock19" unique_id=320207141]
 transform = Transform3D(0.613227, 0, 0, 0, 0.613227, 0, 0, 0, 0.613227, 0, 0, 0)
 mesh = ExtResource("19_akfgr")
 
-[node name="Shape" type="CollisionShape3D" parent="Rocks/Rock19" unique_id=1275580554]
+[node name="Shape" type="CollisionShape3D" parent="Rocks/Rock19" unique_id=1481237214]
 shape = SubResource("ConvexPolygonShape3D_xml5s")
 
-[node name="Rock20" type="StaticBody3D" parent="Rocks" unique_id=1224007792]
+[node name="Rock20" type="StaticBody3D" parent="Rocks" unique_id=583417246]
 transform = Transform3D(-0.9114045, 0, 0.4115116, 0, 1, 0, -0.4115116, 0, -0.9114045, -2.3812215, 3.008385, -19.2648)
 
-[node name="Mesh" type="MeshInstance3D" parent="Rocks/Rock20" unique_id=1611280187]
+[node name="Mesh" type="MeshInstance3D" parent="Rocks/Rock20" unique_id=1675411211]
 transform = Transform3D(0.70163095, 0, 0, 0, 0.70163095, 0, 0, 0, 0.70163095, 0, 0, 0)
 mesh = ExtResource("13_gqc62")
 
-[node name="Shape" type="CollisionShape3D" parent="Rocks/Rock20" unique_id=72953364]
+[node name="Shape" type="CollisionShape3D" parent="Rocks/Rock20" unique_id=814873113]
 shape = SubResource("ConvexPolygonShape3D_r7gbm")
 
-[node name="Rock21" type="StaticBody3D" parent="Rocks" unique_id=207107580]
+[node name="Rock21" type="StaticBody3D" parent="Rocks" unique_id=1383409780]
 transform = Transform3D(0.35894963, 0, 0.93335694, 0, 1, 0, -0.93335694, 0, 0.35894963, 0.52403283, 2.4874692, -17.530954)
 
-[node name="Mesh" type="MeshInstance3D" parent="Rocks/Rock21" unique_id=1698667819]
+[node name="Mesh" type="MeshInstance3D" parent="Rocks/Rock21" unique_id=1004251751]
 transform = Transform3D(0.33745602, 0, 0, 0, 0.33745602, 0, 0, 0, 0.33745602, 0, 0, 0)
 mesh = ExtResource("18_d1cq5")
 
-[node name="Shape" type="CollisionShape3D" parent="Rocks/Rock21" unique_id=271250376]
+[node name="Shape" type="CollisionShape3D" parent="Rocks/Rock21" unique_id=1546390672]
 shape = SubResource("ConvexPolygonShape3D_47y5e")
 
-[node name="Rock22" type="StaticBody3D" parent="Rocks" unique_id=1943538246]
+[node name="Rock22" type="StaticBody3D" parent="Rocks" unique_id=1082343807]
 transform = Transform3D(-0.9444155, 0, -0.32875422, 0, 1, 0, 0.32875422, 0, -0.9444155, -2.205808, 2.6852927, -16.710533)
 
-[node name="Mesh" type="MeshInstance3D" parent="Rocks/Rock22" unique_id=1766692877]
+[node name="Mesh" type="MeshInstance3D" parent="Rocks/Rock22" unique_id=1880010347]
 transform = Transform3D(1.0607116, 0, 0, 0, 1.0607116, 0, 0, 0, 1.0607116, 0, 0, 0)
 mesh = ExtResource("12_j4ume")
 
-[node name="Shape" type="CollisionShape3D" parent="Rocks/Rock22" unique_id=268414979]
+[node name="Shape" type="CollisionShape3D" parent="Rocks/Rock22" unique_id=2050517226]
 shape = SubResource("ConvexPolygonShape3D_gpp01")
 
-[node name="Rock23" type="StaticBody3D" parent="Rocks" unique_id=1379590209]
+[node name="Rock23" type="StaticBody3D" parent="Rocks" unique_id=1039407990]
 transform = Transform3D(0.8135208, 0, -0.5815358, 0, 1, 0, 0.5815358, 0, 0.8135208, 0.17543265, 2.441856, -15.930148)
 
-[node name="Mesh" type="MeshInstance3D" parent="Rocks/Rock23" unique_id=1868755580]
+[node name="Mesh" type="MeshInstance3D" parent="Rocks/Rock23" unique_id=1064937388]
 transform = Transform3D(0.5462083, 0, 0, 0, 0.5462083, 0, 0, 0, 0.5462083, 0, 0, 0)
 mesh = ExtResource("10_vtxw7")
 
-[node name="Shape" type="CollisionShape3D" parent="Rocks/Rock23" unique_id=334412179]
+[node name="Shape" type="CollisionShape3D" parent="Rocks/Rock23" unique_id=216712855]
 shape = SubResource("ConvexPolygonShape3D_kfse4")
 
-[node name="Rock24" type="StaticBody3D" parent="Rocks" unique_id=1300098409]
+[node name="Rock24" type="StaticBody3D" parent="Rocks" unique_id=2000251669]
 transform = Transform3D(0.81136644, 0, 0.5845378, 0, 1, 0, -0.5845378, 0, 0.81136644, -1.3169351, 2.412957, -14.748963)
 
-[node name="Mesh" type="MeshInstance3D" parent="Rocks/Rock24" unique_id=1136404374]
+[node name="Mesh" type="MeshInstance3D" parent="Rocks/Rock24" unique_id=1577196750]
 transform = Transform3D(0.42533657, 0, 0, 0, 0.42533657, 0, 0, 0, 0.42533657, 0, 0, 0)
 mesh = ExtResource("19_akfgr")
 
-[node name="Shape" type="CollisionShape3D" parent="Rocks/Rock24" unique_id=93790452]
+[node name="Shape" type="CollisionShape3D" parent="Rocks/Rock24" unique_id=1606413826]
 shape = SubResource("ConvexPolygonShape3D_lvvp7")
 
-[node name="Rock25" type="StaticBody3D" parent="Rocks" unique_id=130111583]
+[node name="Rock25" type="StaticBody3D" parent="Rocks" unique_id=1290286889]
 transform = Transform3D(0.997627, 0, -0.06884971, 0, 1, 0, 0.06884971, 0, 0.997627, 0.8358812, 2.3914495, -12.68482)
 
-[node name="Mesh" type="MeshInstance3D" parent="Rocks/Rock25" unique_id=589645837]
+[node name="Mesh" type="MeshInstance3D" parent="Rocks/Rock25" unique_id=1357069078]
 transform = Transform3D(0.72509056, 0, 0, 0, 0.72509056, 0, 0, 0, 0.72509056, 0, 0, 0)
 mesh = ExtResource("12_j4ume")
 
-[node name="Shape" type="CollisionShape3D" parent="Rocks/Rock25" unique_id=1198149782]
+[node name="Shape" type="CollisionShape3D" parent="Rocks/Rock25" unique_id=1843873328]
 shape = SubResource("ConvexPolygonShape3D_061jv")
 
-[node name="Rock26" type="StaticBody3D" parent="Rocks" unique_id=917125912]
+[node name="Rock26" type="StaticBody3D" parent="Rocks" unique_id=1000148755]
 transform = Transform3D(0.5447562, 0, 0.8385945, 0, 1, 0, -0.8385945, 0, 0.5447562, 2.0485773, 2.6153336, -11.798792)
 
-[node name="Mesh" type="MeshInstance3D" parent="Rocks/Rock26" unique_id=1807863868]
+[node name="Mesh" type="MeshInstance3D" parent="Rocks/Rock26" unique_id=2000855878]
 transform = Transform3D(0.6845016, 0, 0, 0, 0.6845016, 0, 0, 0, 0.6845016, 0, 0, 0)
 mesh = ExtResource("15_uunin")
 
-[node name="Shape" type="CollisionShape3D" parent="Rocks/Rock26" unique_id=1052541958]
+[node name="Shape" type="CollisionShape3D" parent="Rocks/Rock26" unique_id=1901690632]
 shape = SubResource("ConvexPolygonShape3D_v0m8j")
 
-[node name="Rock27" type="StaticBody3D" parent="Rocks" unique_id=1919264388]
+[node name="Rock27" type="StaticBody3D" parent="Rocks" unique_id=2092012840]
 transform = Transform3D(0.104047544, 0, 0.99457234, 0, 1, 0, -0.99457234, 0, 0.104047544, -2.7211256, 0.65433973, -11.075345)
 
-[node name="Mesh" type="MeshInstance3D" parent="Rocks/Rock27" unique_id=508468990]
+[node name="Mesh" type="MeshInstance3D" parent="Rocks/Rock27" unique_id=840112054]
 transform = Transform3D(0.5711423, 0, 0, 0, 0.5711423, 0, 0, 0, 0.5711423, 0, 0, 0)
 mesh = ExtResource("17_1v5kf")
 
-[node name="Shape" type="CollisionShape3D" parent="Rocks/Rock27" unique_id=1563082997]
+[node name="Shape" type="CollisionShape3D" parent="Rocks/Rock27" unique_id=1370340052]
 shape = SubResource("ConvexPolygonShape3D_6evtt")
 
-[node name="Rock28" type="StaticBody3D" parent="Rocks" unique_id=1625811784]
+[node name="Rock28" type="StaticBody3D" parent="Rocks" unique_id=1166866324]
 transform = Transform3D(-0.7176286, 0, -0.69642603, 0, 1, 0, 0.69642603, 0, -0.7176286, -1.3118951, -0.4198596, -10.055969)
 
-[node name="Mesh" type="MeshInstance3D" parent="Rocks/Rock28" unique_id=1575470875]
+[node name="Mesh" type="MeshInstance3D" parent="Rocks/Rock28" unique_id=1094189750]
 transform = Transform3D(0.33627626, 0, 0, 0, 0.33627626, 0, 0, 0, 0.33627626, 0, 0, 0)
 mesh = ExtResource("20_kqhjb")
 
-[node name="Shape" type="CollisionShape3D" parent="Rocks/Rock28" unique_id=2020474552]
+[node name="Shape" type="CollisionShape3D" parent="Rocks/Rock28" unique_id=971491138]
 shape = SubResource("ConvexPolygonShape3D_s33kf")
 
-[node name="Rock29" type="StaticBody3D" parent="Rocks" unique_id=471036223]
+[node name="Rock29" type="StaticBody3D" parent="Rocks" unique_id=669760867]
 transform = Transform3D(0.7784579, 0, 0.6276969, 0, 1, 0, -0.6276969, 0, 0.7784579, -0.55608195, -0.5295465, -9.603167)
 
-[node name="Mesh" type="MeshInstance3D" parent="Rocks/Rock29" unique_id=2050578553]
+[node name="Mesh" type="MeshInstance3D" parent="Rocks/Rock29" unique_id=105287208]
 transform = Transform3D(0.37697774, 0, 0, 0, 0.37697774, 0, 0, 0, 0.37697774, 0, 0, 0)
 mesh = ExtResource("9_xcq3r")
 
-[node name="Shape" type="CollisionShape3D" parent="Rocks/Rock29" unique_id=1787990787]
+[node name="Shape" type="CollisionShape3D" parent="Rocks/Rock29" unique_id=2074328327]
 shape = SubResource("ConvexPolygonShape3D_d78nm")
 
-[node name="Rock30" type="StaticBody3D" parent="Rocks" unique_id=536158861]
+[node name="Rock30" type="StaticBody3D" parent="Rocks" unique_id=1973101832]
 transform = Transform3D(-0.969479, 0, 0.24517424, 0, 1, 0, -0.24517424, 0, -0.969479, -2.4027636, -0.56533855, -8.292675)
 
-[node name="Mesh" type="MeshInstance3D" parent="Rocks/Rock30" unique_id=49014997]
+[node name="Mesh" type="MeshInstance3D" parent="Rocks/Rock30" unique_id=183225769]
 transform = Transform3D(0.48866186, 0, 0, 0, 0.48866186, 0, 0, 0, 0.48866186, 0, 0, 0)
 mesh = ExtResource("19_akfgr")
 
-[node name="Shape" type="CollisionShape3D" parent="Rocks/Rock30" unique_id=338738635]
+[node name="Shape" type="CollisionShape3D" parent="Rocks/Rock30" unique_id=1573836676]
 shape = SubResource("ConvexPolygonShape3D_gsm7l")
 
-[node name="Rock31" type="StaticBody3D" parent="Rocks" unique_id=824830700]
+[node name="Rock31" type="StaticBody3D" parent="Rocks" unique_id=2027587497]
 transform = Transform3D(0.0016017073, 0, -0.9999987, 0, 1, 0, 0.9999987, 0, 0.0016017073, -0.011238217, -0.5738759, -6.323575)
 
-[node name="Mesh" type="MeshInstance3D" parent="Rocks/Rock31" unique_id=109023333]
+[node name="Mesh" type="MeshInstance3D" parent="Rocks/Rock31" unique_id=1197059601]
 transform = Transform3D(0.8442796, 0, 0, 0, 0.8442796, 0, 0, 0, 0.8442796, 0, 0, 0)
 mesh = ExtResource("15_uunin")
 
-[node name="Shape" type="CollisionShape3D" parent="Rocks/Rock31" unique_id=1119528890]
+[node name="Shape" type="CollisionShape3D" parent="Rocks/Rock31" unique_id=1658664634]
 shape = SubResource("ConvexPolygonShape3D_i1xck")
 
-[node name="Rock32" type="StaticBody3D" parent="Rocks" unique_id=1153896290]
+[node name="Rock32" type="StaticBody3D" parent="Rocks" unique_id=1219438217]
 transform = Transform3D(0.59575135, 0, -0.80316895, 0, 1, 0, 0.80316895, 0, 0.59575135, -1.5293183, -0.710789, -6.5886045)
 
-[node name="Mesh" type="MeshInstance3D" parent="Rocks/Rock32" unique_id=1376773705]
+[node name="Mesh" type="MeshInstance3D" parent="Rocks/Rock32" unique_id=1796479067]
 transform = Transform3D(1.5378665, 0, 0, 0, 1.5378665, 0, 0, 0, 1.5378665, 0, 0, 0)
 mesh = ExtResource("14_y0cuy")
 
-[node name="Shape" type="CollisionShape3D" parent="Rocks/Rock32" unique_id=954315823]
+[node name="Shape" type="CollisionShape3D" parent="Rocks/Rock32" unique_id=453777072]
 shape = SubResource("ConvexPolygonShape3D_wajbl")
 
-[node name="Rock33" type="StaticBody3D" parent="Rocks" unique_id=1767379845]
+[node name="Rock33" type="StaticBody3D" parent="Rocks" unique_id=280778067]
 transform = Transform3D(-0.9865165, 0, -0.16366181, 0, 1, 0, 0.16366181, 0, -0.9865165, -5.2043467, -0.29033783, -5.672668)
 
-[node name="Mesh" type="MeshInstance3D" parent="Rocks/Rock33" unique_id=425946860]
+[node name="Mesh" type="MeshInstance3D" parent="Rocks/Rock33" unique_id=676500281]
 transform = Transform3D(0.72227377, 0, 0, 0, 0.72227377, 0, 0, 0, 0.72227377, 0, 0, 0)
 mesh = ExtResource("19_akfgr")
 
-[node name="Shape" type="CollisionShape3D" parent="Rocks/Rock33" unique_id=1914049943]
+[node name="Shape" type="CollisionShape3D" parent="Rocks/Rock33" unique_id=180962907]
 shape = SubResource("ConvexPolygonShape3D_6trwa")
 
-[node name="Rock34" type="StaticBody3D" parent="Rocks" unique_id=584088937]
+[node name="Rock34" type="StaticBody3D" parent="Rocks" unique_id=1600068253]
 transform = Transform3D(-0.26514572, 0, 0.96420836, 0, 1, 0, -0.96420836, 0, -0.26514572, -5.727765, -0.17603055, -3.7230918)
 
-[node name="Mesh" type="MeshInstance3D" parent="Rocks/Rock34" unique_id=1071958234]
+[node name="Mesh" type="MeshInstance3D" parent="Rocks/Rock34" unique_id=710424953]
 transform = Transform3D(0.47154707, 0, 0, 0, 0.47154707, 0, 0, 0, 0.47154707, 0, 0, 0)
 mesh = ExtResource("11_1uw3n")
 
-[node name="Shape" type="CollisionShape3D" parent="Rocks/Rock34" unique_id=1147813889]
+[node name="Shape" type="CollisionShape3D" parent="Rocks/Rock34" unique_id=1611563953]
 shape = SubResource("ConvexPolygonShape3D_jm1ui")
 
-[node name="Rock35" type="StaticBody3D" parent="Rocks" unique_id=418458942]
+[node name="Rock35" type="StaticBody3D" parent="Rocks" unique_id=2038905432]
 transform = Transform3D(-0.32537583, 0, 0.9455848, 0, 1, 0, -0.9455848, 0, -0.32537583, -3.9430327, -0.7196282, -2.5810459)
 
-[node name="Mesh" type="MeshInstance3D" parent="Rocks/Rock35" unique_id=1399355358]
+[node name="Mesh" type="MeshInstance3D" parent="Rocks/Rock35" unique_id=839260848]
 transform = Transform3D(0.37111655, 0, 0, 0, 0.37111655, 0, 0, 0, 0.37111655, 0, 0, 0)
 mesh = ExtResource("20_kqhjb")
 
-[node name="Shape" type="CollisionShape3D" parent="Rocks/Rock35" unique_id=1833229604]
+[node name="Shape" type="CollisionShape3D" parent="Rocks/Rock35" unique_id=529262033]
 shape = SubResource("ConvexPolygonShape3D_vvu5r")
 
-[node name="Rock36" type="StaticBody3D" parent="Rocks" unique_id=591279421]
+[node name="Rock36" type="StaticBody3D" parent="Rocks" unique_id=492155459]
 transform = Transform3D(-0.98007524, 0, -0.1986267, 0, 1, 0, 0.1986267, 0, -0.98007524, 0.04778123, -0.52344984, -0.60484046)
 
-[node name="Mesh" type="MeshInstance3D" parent="Rocks/Rock36" unique_id=801097540]
+[node name="Mesh" type="MeshInstance3D" parent="Rocks/Rock36" unique_id=2091609706]
 transform = Transform3D(0.3131811, 0, 0, 0, 0.3131811, 0, 0, 0, 0.3131811, 0, 0, 0)
 mesh = ExtResource("8_dllcq")
 
-[node name="Shape" type="CollisionShape3D" parent="Rocks/Rock36" unique_id=1467559577]
+[node name="Shape" type="CollisionShape3D" parent="Rocks/Rock36" unique_id=1687895861]
 shape = SubResource("ConvexPolygonShape3D_87bmn")
 
-[node name="Rock37" type="StaticBody3D" parent="Rocks" unique_id=1009377032]
+[node name="Rock37" type="StaticBody3D" parent="Rocks" unique_id=215786458]
 transform = Transform3D(-0.5510678, 0, 0.83446044, 0, 1, 0, -0.83446044, 0, -0.5510678, -4.7267437, -1.4776797, -0.22017908)
 
-[node name="Mesh" type="MeshInstance3D" parent="Rocks/Rock37" unique_id=993491257]
+[node name="Mesh" type="MeshInstance3D" parent="Rocks/Rock37" unique_id=2118237912]
 transform = Transform3D(0.5772695, 0, 0, 0, 0.5772695, 0, 0, 0, 0.5772695, 0, 0, 0)
 mesh = ExtResource("13_gqc62")
 
-[node name="Shape" type="CollisionShape3D" parent="Rocks/Rock37" unique_id=1277445627]
+[node name="Shape" type="CollisionShape3D" parent="Rocks/Rock37" unique_id=756584369]
 shape = SubResource("ConvexPolygonShape3D_5li3h")
 
-[node name="Rock38" type="StaticBody3D" parent="Rocks" unique_id=692470759]
+[node name="Rock38" type="StaticBody3D" parent="Rocks" unique_id=616352048]
 transform = Transform3D(0.99848205, 0, -0.055077627, 0, 1, 0, 0.055077627, 0, 0.99848205, -2.0912704, -2.073224, 0.5996814)
 
-[node name="Mesh" type="MeshInstance3D" parent="Rocks/Rock38" unique_id=1348573575]
+[node name="Mesh" type="MeshInstance3D" parent="Rocks/Rock38" unique_id=278515158]
 transform = Transform3D(0.48284343, 0, 0, 0, 0.48284343, 0, 0, 0, 0.48284343, 0, 0, 0)
 mesh = ExtResource("20_kqhjb")
 
-[node name="Shape" type="CollisionShape3D" parent="Rocks/Rock38" unique_id=1241748718]
+[node name="Shape" type="CollisionShape3D" parent="Rocks/Rock38" unique_id=669945928]
 shape = SubResource("ConvexPolygonShape3D_wl8k8")
 
-[node name="Rock39" type="StaticBody3D" parent="Rocks" unique_id=523452240]
+[node name="Rock39" type="StaticBody3D" parent="Rocks" unique_id=258450511]
 transform = Transform3D(0.7515387, 0, 0.65968907, 0, 1, 0, -0.65968907, 0, 0.7515387, -4.9748845, -2.2331202, 2.0234447)
 
-[node name="Mesh" type="MeshInstance3D" parent="Rocks/Rock39" unique_id=992838419]
+[node name="Mesh" type="MeshInstance3D" parent="Rocks/Rock39" unique_id=1043148112]
 transform = Transform3D(0.50528324, 0, 0, 0, 0.50528324, 0, 0, 0, 0.50528324, 0, 0, 0)
 mesh = ExtResource("19_akfgr")
 
-[node name="Shape" type="CollisionShape3D" parent="Rocks/Rock39" unique_id=194655112]
+[node name="Shape" type="CollisionShape3D" parent="Rocks/Rock39" unique_id=1038639121]
 shape = SubResource("ConvexPolygonShape3D_r1fh8")
 
-[node name="Rock40" type="StaticBody3D" parent="Rocks" unique_id=770298585]
+[node name="Rock40" type="StaticBody3D" parent="Rocks" unique_id=1545757342]
 transform = Transform3D(0.6044471, 0, -0.7966452, 0, 1, 0, 0.7966452, 0, 0.6044471, -5.0077114, -2.216602, 3.9878123)
 
-[node name="Mesh" type="MeshInstance3D" parent="Rocks/Rock40" unique_id=1372893371]
+[node name="Mesh" type="MeshInstance3D" parent="Rocks/Rock40" unique_id=1054217078]
 transform = Transform3D(0.23927371, 0, 0, 0, 0.23927371, 0, 0, 0, 0.23927371, 0, 0, 0)
 mesh = ExtResource("16_ps6ic")
 
-[node name="Shape" type="CollisionShape3D" parent="Rocks/Rock40" unique_id=2052195962]
+[node name="Shape" type="CollisionShape3D" parent="Rocks/Rock40" unique_id=1685034689]
 shape = SubResource("ConvexPolygonShape3D_ht1fq")
 
-[node name="Rock41" type="StaticBody3D" parent="Rocks" unique_id=1742399685]
+[node name="Rock41" type="StaticBody3D" parent="Rocks" unique_id=551346773]
 transform = Transform3D(-0.5642473, 0, 0.8256058, 0, 1, 0, -0.8256058, 0, -0.5642473, -2.9927444, -2.509923, 4.243003)
 
-[node name="Mesh" type="MeshInstance3D" parent="Rocks/Rock41" unique_id=1411287928]
+[node name="Mesh" type="MeshInstance3D" parent="Rocks/Rock41" unique_id=634150265]
 transform = Transform3D(0.5318285, 0, 0, 0, 0.5318285, 0, 0, 0, 0.5318285, 0, 0, 0)
 mesh = ExtResource("12_j4ume")
 
-[node name="Shape" type="CollisionShape3D" parent="Rocks/Rock41" unique_id=685137575]
+[node name="Shape" type="CollisionShape3D" parent="Rocks/Rock41" unique_id=1131827102]
 shape = SubResource("ConvexPolygonShape3D_oyyfn")
 
-[node name="Rock42" type="StaticBody3D" parent="Rocks" unique_id=307275128]
+[node name="Rock42" type="StaticBody3D" parent="Rocks" unique_id=1010325448]
 transform = Transform3D(0.8297853, 0, 0.55808276, 0, 1, 0, -0.55808276, 0, 0.8297853, -2.8269038, -2.6500568, 6.321315)
 
-[node name="Mesh" type="MeshInstance3D" parent="Rocks/Rock42" unique_id=886818136]
+[node name="Mesh" type="MeshInstance3D" parent="Rocks/Rock42" unique_id=1300095235]
 transform = Transform3D(0.5818013, 0, 0, 0, 0.5818013, 0, 0, 0, 0.5818013, 0, 0, 0)
 mesh = ExtResource("19_akfgr")
 
-[node name="Shape" type="CollisionShape3D" parent="Rocks/Rock42" unique_id=692936099]
+[node name="Shape" type="CollisionShape3D" parent="Rocks/Rock42" unique_id=1601291801]
 shape = SubResource("ConvexPolygonShape3D_4tcq6")
 
-[node name="Rock43" type="StaticBody3D" parent="Rocks" unique_id=594578963]
+[node name="Rock43" type="StaticBody3D" parent="Rocks" unique_id=1593599934]
 transform = Transform3D(0.0085481675, 0, -0.99996346, 0, 1, 0, 0.99996346, 0, 0.0085481675, 0.028342843, -2.434093, 6.0048227)
 
-[node name="Mesh" type="MeshInstance3D" parent="Rocks/Rock43" unique_id=2137425189]
+[node name="Mesh" type="MeshInstance3D" parent="Rocks/Rock43" unique_id=943549707]
 transform = Transform3D(1.0908362, 0, 0, 0, 1.0908362, 0, 0, 0, 1.0908362, 0, 0, 0)
 mesh = ExtResource("14_y0cuy")
 
-[node name="Shape" type="CollisionShape3D" parent="Rocks/Rock43" unique_id=125822304]
+[node name="Shape" type="CollisionShape3D" parent="Rocks/Rock43" unique_id=776231324]
 shape = SubResource("ConvexPolygonShape3D_v1xup")
 
-[node name="Rock44" type="StaticBody3D" parent="Rocks" unique_id=1375014780]
+[node name="Rock44" type="StaticBody3D" parent="Rocks" unique_id=148801584]
 transform = Transform3D(-0.8752856, 0, 0.4836063, 0, 1, 0, -0.4836063, 0, -0.8752856, -0.6135093, -2.643362, 7.519499)
 
-[node name="Mesh" type="MeshInstance3D" parent="Rocks/Rock44" unique_id=1437642453]
+[node name="Mesh" type="MeshInstance3D" parent="Rocks/Rock44" unique_id=462274621]
 transform = Transform3D(0.643796, 0, 0, 0, 0.643796, 0, 0, 0, 0.643796, 0, 0, 0)
 mesh = ExtResource("11_1uw3n")
 
-[node name="Shape" type="CollisionShape3D" parent="Rocks/Rock44" unique_id=1818865014]
+[node name="Shape" type="CollisionShape3D" parent="Rocks/Rock44" unique_id=1817246430]
 shape = SubResource("ConvexPolygonShape3D_n85nj")
 
-[node name="Rock45" type="StaticBody3D" parent="Rocks" unique_id=1295555754]
+[node name="Rock45" type="StaticBody3D" parent="Rocks" unique_id=602450574]
 transform = Transform3D(0.8213506, 0, 0.5704237, 0, 1, 0, -0.5704237, 0, 0.8213506, -1.4409385, 6.689461, -40.913265)
 
-[node name="Mesh" type="MeshInstance3D" parent="Rocks/Rock45" unique_id=1267354719]
+[node name="Mesh" type="MeshInstance3D" parent="Rocks/Rock45" unique_id=1829296858]
 transform = Transform3D(0.45184067, 0, 0, 0, 0.45184067, 0, 0, 0, 0.45184067, 0, 0, 0)
 mesh = ExtResource("16_ps6ic")
 
-[node name="Shape" type="CollisionShape3D" parent="Rocks/Rock45" unique_id=156506685]
+[node name="Shape" type="CollisionShape3D" parent="Rocks/Rock45" unique_id=2011848058]
 shape = SubResource("ConvexPolygonShape3D_mt10v")
 
-[node name="Rock46" type="StaticBody3D" parent="Rocks" unique_id=1347867059]
+[node name="Rock46" type="StaticBody3D" parent="Rocks" unique_id=1288989803]
 transform = Transform3D(-0.6913493, 0, 0.72252065, 0, 1, 0, -0.72252065, 0, -0.6913493, -1.8664069, 6.3753424, -35.058983)
 
-[node name="Mesh" type="MeshInstance3D" parent="Rocks/Rock46" unique_id=1881059830]
+[node name="Mesh" type="MeshInstance3D" parent="Rocks/Rock46" unique_id=385717606]
 transform = Transform3D(0.35203972, 0, 0, 0, 0.35203972, 0, 0, 0, 0.35203972, 0, 0, 0)
 mesh = ExtResource("9_xcq3r")
 
-[node name="Shape" type="CollisionShape3D" parent="Rocks/Rock46" unique_id=60832993]
+[node name="Shape" type="CollisionShape3D" parent="Rocks/Rock46" unique_id=694385416]
 shape = SubResource("ConvexPolygonShape3D_53l8i")
 
-[node name="Rock47" type="StaticBody3D" parent="Rocks" unique_id=762787971]
+[node name="Rock47" type="StaticBody3D" parent="Rocks" unique_id=244675488]
 transform = Transform3D(0.43296045, 0, -0.9014129, 0, 1, 0, 0.9014129, 0, 0.43296045, -2.0578306, 6.1261005, -32.828796)
 
-[node name="Mesh" type="MeshInstance3D" parent="Rocks/Rock47" unique_id=638370690]
+[node name="Mesh" type="MeshInstance3D" parent="Rocks/Rock47" unique_id=255822158]
 transform = Transform3D(0.74494857, 0, 0, 0, 0.74494857, 0, 0, 0, 0.74494857, 0, 0, 0)
 mesh = ExtResource("19_akfgr")
 
-[node name="Shape" type="CollisionShape3D" parent="Rocks/Rock47" unique_id=246309251]
+[node name="Shape" type="CollisionShape3D" parent="Rocks/Rock47" unique_id=2876304]
 shape = SubResource("ConvexPolygonShape3D_kcihs")
 
-[node name="Rock48" type="StaticBody3D" parent="Rocks" unique_id=1715377585]
+[node name="Rock48" type="StaticBody3D" parent="Rocks" unique_id=412923430]
 transform = Transform3D(0.88385916, 0, 0.46775314, 0, 1, 0, -0.46775314, 0, 0.88385916, 5.5394616, 6.323268, -29.512573)
 
-[node name="Mesh" type="MeshInstance3D" parent="Rocks/Rock48" unique_id=2054403356]
+[node name="Mesh" type="MeshInstance3D" parent="Rocks/Rock48" unique_id=1440444019]
 transform = Transform3D(1.0297164, 0, 0, 0, 1.0297164, 0, 0, 0, 1.0297164, 0, 0, 0)
 mesh = ExtResource("12_j4ume")
 
-[node name="Shape" type="CollisionShape3D" parent="Rocks/Rock48" unique_id=1352115195]
+[node name="Shape" type="CollisionShape3D" parent="Rocks/Rock48" unique_id=252295697]
 shape = SubResource("ConvexPolygonShape3D_0iryg")
 
-[node name="Rock49" type="StaticBody3D" parent="Rocks" unique_id=1470804570]
+[node name="Rock49" type="StaticBody3D" parent="Rocks" unique_id=272421317]
 transform = Transform3D(0.5499071, 0, -0.8352258, 0, 1, 0, 0.8352258, 0, 0.5499071, 4.6331153, 6.050173, -27.542147)
 
-[node name="Mesh" type="MeshInstance3D" parent="Rocks/Rock49" unique_id=1241823365]
+[node name="Mesh" type="MeshInstance3D" parent="Rocks/Rock49" unique_id=164688030]
 transform = Transform3D(0.32700732, 0, 0, 0, 0.32700732, 0, 0, 0, 0.32700732, 0, 0, 0)
 mesh = ExtResource("11_1uw3n")
 
-[node name="Shape" type="CollisionShape3D" parent="Rocks/Rock49" unique_id=1100892106]
+[node name="Shape" type="CollisionShape3D" parent="Rocks/Rock49" unique_id=412885453]
 shape = SubResource("ConvexPolygonShape3D_kdcqk")
 
-[node name="Rock50" type="StaticBody3D" parent="Rocks" unique_id=76424073]
+[node name="Rock50" type="StaticBody3D" parent="Rocks" unique_id=67148831]
 transform = Transform3D(-0.48781285, 0, -0.8729482, 0, 1, 0, 0.8729482, 0, -0.48781285, -2.708312, 5.5692883, -26.002165)
 
-[node name="Mesh" type="MeshInstance3D" parent="Rocks/Rock50" unique_id=1147546273]
+[node name="Mesh" type="MeshInstance3D" parent="Rocks/Rock50" unique_id=523799524]
 transform = Transform3D(0.60378337, 0, 0, 0, 0.60378337, 0, 0, 0, 0.60378337, 0, 0, 0)
 mesh = ExtResource("12_j4ume")
 
-[node name="Shape" type="CollisionShape3D" parent="Rocks/Rock50" unique_id=1620341218]
+[node name="Shape" type="CollisionShape3D" parent="Rocks/Rock50" unique_id=1241544461]
 shape = SubResource("ConvexPolygonShape3D_eg17i")
 
-[node name="Rock51" type="StaticBody3D" parent="Rocks" unique_id=1875247328]
+[node name="Rock51" type="StaticBody3D" parent="Rocks" unique_id=1355951711]
 transform = Transform3D(-0.11640698, 0, 0.9932016, 0, 1, 0, -0.9932016, 0, -0.11640698, 1.75966, 0.121697634, -3.4026694)
 
-[node name="Mesh" type="MeshInstance3D" parent="Rocks/Rock51" unique_id=1607694014]
+[node name="Mesh" type="MeshInstance3D" parent="Rocks/Rock51" unique_id=920826607]
 transform = Transform3D(0.86345637, 0, 0, 0, 0.86345637, 0, 0, 0, 0.86345637, 0, 0, 0)
 mesh = ExtResource("17_1v5kf")
 
-[node name="Shape" type="CollisionShape3D" parent="Rocks/Rock51" unique_id=37533561]
+[node name="Shape" type="CollisionShape3D" parent="Rocks/Rock51" unique_id=921401753]
 shape = SubResource("ConvexPolygonShape3D_ghbdx")
 
-[node name="Rock52" type="StaticBody3D" parent="Rocks" unique_id=300896448]
+[node name="Rock52" type="StaticBody3D" parent="Rocks" unique_id=1365618315]
 transform = Transform3D(-0.69884264, 0, 0.71527547, 0, 1, 0, -0.71527547, 0, -0.69884264, 2.9943867, -1.3117915, 5.0615053)
 
-[node name="Mesh" type="MeshInstance3D" parent="Rocks/Rock52" unique_id=1829822429]
+[node name="Mesh" type="MeshInstance3D" parent="Rocks/Rock52" unique_id=1917725204]
 transform = Transform3D(0.3578895, 0, 0, 0, 0.3578895, 0, 0, 0, 0.3578895, 0, 0, 0)
 mesh = ExtResource("15_uunin")
 
-[node name="Shape" type="CollisionShape3D" parent="Rocks/Rock52" unique_id=543177120]
+[node name="Shape" type="CollisionShape3D" parent="Rocks/Rock52" unique_id=1346896521]
 shape = SubResource("ConvexPolygonShape3D_hy1ed")
 
-[node name="Rock53" type="StaticBody3D" parent="Rocks" unique_id=218401839]
+[node name="Rock53" type="StaticBody3D" parent="Rocks" unique_id=324789341]
 transform = Transform3D(0.9761572, 0, -0.2170648, 0, 1, 0, 0.2170648, 0, 0.9761572, -5.3286242, -1.8225281, 9.451547)
 
-[node name="Mesh" type="MeshInstance3D" parent="Rocks/Rock53" unique_id=140248993]
+[node name="Mesh" type="MeshInstance3D" parent="Rocks/Rock53" unique_id=808886294]
 transform = Transform3D(0.821615, 0, 0, 0, 0.821615, 0, 0, 0, 0.821615, 0, 0, 0)
 mesh = ExtResource("15_uunin")
 
-[node name="Shape" type="CollisionShape3D" parent="Rocks/Rock53" unique_id=731337963]
+[node name="Shape" type="CollisionShape3D" parent="Rocks/Rock53" unique_id=857149723]
 shape = SubResource("ConvexPolygonShape3D_hrakw")
 
-[node name="Rock54" type="StaticBody3D" parent="Rocks" unique_id=1498930194]
+[node name="Rock54" type="StaticBody3D" parent="Rocks" unique_id=370129000]
 transform = Transform3D(0.92325324, 0, 0.38419193, 0, 1, 0, -0.38419193, 0, 0.92325324, 4.5829625, -1.1456957, 8.798528)
 
-[node name="Mesh" type="MeshInstance3D" parent="Rocks/Rock54" unique_id=1967737469]
+[node name="Mesh" type="MeshInstance3D" parent="Rocks/Rock54" unique_id=800945586]
 transform = Transform3D(0.34472382, 0, 0, 0, 0.34472382, 0, 0, 0, 0.34472382, 0, 0, 0)
 mesh = ExtResource("16_ps6ic")
 
-[node name="Shape" type="CollisionShape3D" parent="Rocks/Rock54" unique_id=2136918135]
+[node name="Shape" type="CollisionShape3D" parent="Rocks/Rock54" unique_id=2130537772]
 shape = SubResource("ConvexPolygonShape3D_wbyyd")
 
-[node name="Rock55" type="StaticBody3D" parent="Rocks" unique_id=1426409523]
+[node name="Rock55" type="StaticBody3D" parent="Rocks" unique_id=1059063595]
 transform = Transform3D(-0.96834725, 0, -0.24960698, 0, 1, 0, 0.24960698, 0, -0.96834725, -3.7166698, -1.7352664, 13.571882)
 
-[node name="Mesh" type="MeshInstance3D" parent="Rocks/Rock55" unique_id=1041591289]
+[node name="Mesh" type="MeshInstance3D" parent="Rocks/Rock55" unique_id=164189813]
 transform = Transform3D(0.8056229, 0, 0, 0, 0.8056229, 0, 0, 0, 0.8056229, 0, 0, 0)
 mesh = ExtResource("14_y0cuy")
 
-[node name="Shape" type="CollisionShape3D" parent="Rocks/Rock55" unique_id=1372587910]
+[node name="Shape" type="CollisionShape3D" parent="Rocks/Rock55" unique_id=2143103333]
 shape = SubResource("ConvexPolygonShape3D_37r1l")
 
-[node name="Rock56" type="StaticBody3D" parent="Rocks" unique_id=1487426650]
+[node name="Rock56" type="StaticBody3D" parent="Rocks" unique_id=1295165660]
 transform = Transform3D(-0.15481317, 0, 0.98794377, 0, 1, 0, -0.98794377, 0, -0.15481317, 4.7670817, -2.2841358, 21.007982)
 
-[node name="Mesh" type="MeshInstance3D" parent="Rocks/Rock56" unique_id=306821118]
+[node name="Mesh" type="MeshInstance3D" parent="Rocks/Rock56" unique_id=1602220845]
 transform = Transform3D(1.1138712, 0, 0, 0, 1.1138712, 0, 0, 0, 1.1138712, 0, 0, 0)
 mesh = ExtResource("10_vtxw7")
 
-[node name="Shape" type="CollisionShape3D" parent="Rocks/Rock56" unique_id=714423862]
+[node name="Shape" type="CollisionShape3D" parent="Rocks/Rock56" unique_id=1288324582]
 shape = SubResource("ConvexPolygonShape3D_al7to")
 
-[node name="Rock57" type="StaticBody3D" parent="Rocks" unique_id=1766664651]
+[node name="Rock57" type="StaticBody3D" parent="Rocks" unique_id=530308514]
 transform = Transform3D(-0.98043805, 0, -0.19682783, 0, 1, 0, 0.19682783, 0, -0.98043805, -2.9978628, -1.8968029, 23.52624)
 
-[node name="Mesh" type="MeshInstance3D" parent="Rocks/Rock57" unique_id=1742218958]
+[node name="Mesh" type="MeshInstance3D" parent="Rocks/Rock57" unique_id=1377939334]
 transform = Transform3D(0.8564663, 0, 0, 0, 0.8564663, 0, 0, 0, 0.8564663, 0, 0, 0)
 mesh = ExtResource("13_gqc62")
 
-[node name="Shape" type="CollisionShape3D" parent="Rocks/Rock57" unique_id=492697043]
+[node name="Shape" type="CollisionShape3D" parent="Rocks/Rock57" unique_id=660908630]
 shape = SubResource("ConvexPolygonShape3D_yewf5")
 
-[node name="Rock58" type="StaticBody3D" parent="Rocks" unique_id=180346169]
+[node name="Rock58" type="StaticBody3D" parent="Rocks" unique_id=1122894575]
 transform = Transform3D(-0.20188144, 0, -0.97941, 0, 1, 0, 0.97941, 0, -0.20188144, 5.026914, -2.4041207, 25.625732)
 
-[node name="Mesh" type="MeshInstance3D" parent="Rocks/Rock58" unique_id=663623749]
+[node name="Mesh" type="MeshInstance3D" parent="Rocks/Rock58" unique_id=194959257]
 transform = Transform3D(0.71446025, 0, 0, 0, 0.71446025, 0, 0, 0, 0.71446025, 0, 0, 0)
 mesh = ExtResource("11_1uw3n")
 
-[node name="Shape" type="CollisionShape3D" parent="Rocks/Rock58" unique_id=1645835915]
+[node name="Shape" type="CollisionShape3D" parent="Rocks/Rock58" unique_id=424033607]
 shape = SubResource("ConvexPolygonShape3D_prkpf")
 
-[node name="Rock59" type="StaticBody3D" parent="Rocks" unique_id=399986472]
+[node name="Rock59" type="StaticBody3D" parent="Rocks" unique_id=1500880053]
 transform = Transform3D(-0.07474495, 0, 0.9972027, 0, 1, 0, -0.9972027, 0, -0.07474495, 6.452574, -2.367554, 32.020287)
 
-[node name="Mesh" type="MeshInstance3D" parent="Rocks/Rock59" unique_id=1911030001]
+[node name="Mesh" type="MeshInstance3D" parent="Rocks/Rock59" unique_id=1727917831]
 transform = Transform3D(0.42183918, 0, 0, 0, 0.42183918, 0, 0, 0, 0.42183918, 0, 0, 0)
 mesh = ExtResource("17_1v5kf")
 
-[node name="Shape" type="CollisionShape3D" parent="Rocks/Rock59" unique_id=1621585917]
+[node name="Shape" type="CollisionShape3D" parent="Rocks/Rock59" unique_id=2047347173]
 shape = SubResource("ConvexPolygonShape3D_5xkln")
 
-[node name="Rock60" type="StaticBody3D" parent="Rocks" unique_id=578457921]
+[node name="Rock60" type="StaticBody3D" parent="Rocks" unique_id=500860004]
 transform = Transform3D(-0.3086404, 0, 0.9511788, 0, 1, 0, -0.9511788, 0, -0.3086404, -1.4939356, -3.1316662, 36.777164)
 
-[node name="Mesh" type="MeshInstance3D" parent="Rocks/Rock60" unique_id=1020131501]
+[node name="Mesh" type="MeshInstance3D" parent="Rocks/Rock60" unique_id=158483195]
 transform = Transform3D(0.5830215, 0, 0, 0, 0.5830215, 0, 0, 0, 0.5830215, 0, 0, 0)
 mesh = ExtResource("15_uunin")
 
-[node name="Shape" type="CollisionShape3D" parent="Rocks/Rock60" unique_id=1502792695]
+[node name="Shape" type="CollisionShape3D" parent="Rocks/Rock60" unique_id=124651365]
 shape = SubResource("ConvexPolygonShape3D_7wl7w")
 
-[node name="Rock61" type="StaticBody3D" parent="Rocks" unique_id=374243208]
+[node name="Rock61" type="StaticBody3D" parent="Rocks" unique_id=633746571]
 transform = Transform3D(0.92664146, 0, -0.37594628, 0, 1, 0, 0.37594628, 0, 0.92664146, -4.073761, 3.754153, -21.97786)
 
-[node name="Mesh" type="MeshInstance3D" parent="Rocks/Rock61" unique_id=694952366]
+[node name="Mesh" type="MeshInstance3D" parent="Rocks/Rock61" unique_id=1297271042]
 transform = Transform3D(1.6038549, 0, 0, 0, 1.6038549, 0, 0, 0, 1.6038549, 0, 0, 0)
 mesh = ExtResource("9_xcq3r")
 
-[node name="Shape" type="CollisionShape3D" parent="Rocks/Rock61" unique_id=1993023885]
+[node name="Shape" type="CollisionShape3D" parent="Rocks/Rock61" unique_id=1596690644]
 shape = SubResource("ConvexPolygonShape3D_2yevp")
 
-[node name="Rock62" type="StaticBody3D" parent="Rocks" unique_id=1044462517]
+[node name="Rock62" type="StaticBody3D" parent="Rocks" unique_id=2140070053]
 transform = Transform3D(-0.9543048, 0, 0.29883486, 0, 1, 0, -0.29883486, 0, -0.9543048, -4.1132565, 3.5419402, -20.814419)
 
-[node name="Mesh" type="MeshInstance3D" parent="Rocks/Rock62" unique_id=1544725128]
+[node name="Mesh" type="MeshInstance3D" parent="Rocks/Rock62" unique_id=1114954150]
 transform = Transform3D(0.91067183, 0, 0, 0, 0.91067183, 0, 0, 0, 0.91067183, 0, 0, 0)
 mesh = ExtResource("8_dllcq")
 
-[node name="Shape" type="CollisionShape3D" parent="Rocks/Rock62" unique_id=611902659]
+[node name="Shape" type="CollisionShape3D" parent="Rocks/Rock62" unique_id=1874763863]
 shape = SubResource("ConvexPolygonShape3D_v8nnc")
 
-[node name="Rock63" type="StaticBody3D" parent="Rocks" unique_id=311522055]
+[node name="Rock63" type="StaticBody3D" parent="Rocks" unique_id=1945159065]
 transform = Transform3D(0.7496946, 0, -0.66178393, 0, 1, 0, 0.66178393, 0, 0.7496946, -5.646685, 4.4950786, -22.13897)
 
-[node name="Mesh" type="MeshInstance3D" parent="Rocks/Rock63" unique_id=267367714]
+[node name="Mesh" type="MeshInstance3D" parent="Rocks/Rock63" unique_id=450775895]
 transform = Transform3D(1.8025825, 0, 0, 0, 1.8025825, 0, 0, 0, 1.8025825, 0, 0, 0)
 mesh = ExtResource("17_1v5kf")
 
-[node name="Shape" type="CollisionShape3D" parent="Rocks/Rock63" unique_id=863085109]
+[node name="Shape" type="CollisionShape3D" parent="Rocks/Rock63" unique_id=884446956]
 shape = SubResource("ConvexPolygonShape3D_gv03m")
 
-[node name="Rock64" type="StaticBody3D" parent="Rocks" unique_id=772691596]
+[node name="Rock64" type="StaticBody3D" parent="Rocks" unique_id=1987951271]
 transform = Transform3D(-0.8165644, 0, -0.57725435, 0, 1, 0, 0.57725435, 0, -0.8165644, -5.8246226, 3.8332772, -20.581583)
 
-[node name="Mesh" type="MeshInstance3D" parent="Rocks/Rock64" unique_id=1295354246]
+[node name="Mesh" type="MeshInstance3D" parent="Rocks/Rock64" unique_id=2137871973]
 transform = Transform3D(1.115962, 0, 0, 0, 1.115962, 0, 0, 0, 1.115962, 0, 0, 0)
 mesh = ExtResource("9_xcq3r")
 
-[node name="Shape" type="CollisionShape3D" parent="Rocks/Rock64" unique_id=1508925970]
+[node name="Shape" type="CollisionShape3D" parent="Rocks/Rock64" unique_id=814498609]
 shape = SubResource("ConvexPolygonShape3D_aatdt")
 
-[node name="Rock65" type="StaticBody3D" parent="Rocks" unique_id=1594226488]
+[node name="Rock65" type="StaticBody3D" parent="Rocks" unique_id=52434089]
 transform = Transform3D(-0.97133505, 0, 0.23771459, 0, 1, 0, -0.23771459, 0, -0.97133505, -7.6485777, 5.2283, -22.180113)
 
-[node name="Mesh" type="MeshInstance3D" parent="Rocks/Rock65" unique_id=1844064690]
+[node name="Mesh" type="MeshInstance3D" parent="Rocks/Rock65" unique_id=633732259]
 transform = Transform3D(1.1248101, 0, 0, 0, 1.1248101, 0, 0, 0, 1.1248101, 0, 0, 0)
 mesh = ExtResource("9_xcq3r")
 
-[node name="Shape" type="CollisionShape3D" parent="Rocks/Rock65" unique_id=1903994378]
+[node name="Shape" type="CollisionShape3D" parent="Rocks/Rock65" unique_id=322731637]
 shape = SubResource("ConvexPolygonShape3D_2rrp8")
 
-[node name="Rock66" type="StaticBody3D" parent="Rocks" unique_id=1081645670]
+[node name="Rock66" type="StaticBody3D" parent="Rocks" unique_id=622873295]
 transform = Transform3D(-0.9840287, 0, -0.17800973, 0, 1, 0, 0.17800973, 0, -0.9840287, -7.418661, 4.553944, -20.565506)
 
-[node name="Mesh" type="MeshInstance3D" parent="Rocks/Rock66" unique_id=1382575343]
+[node name="Mesh" type="MeshInstance3D" parent="Rocks/Rock66" unique_id=913760242]
 transform = Transform3D(1.3743584, 0, 0, 0, 1.3743584, 0, 0, 0, 1.3743584, 0, 0, 0)
 mesh = ExtResource("10_vtxw7")
 
-[node name="Shape" type="CollisionShape3D" parent="Rocks/Rock66" unique_id=222021239]
+[node name="Shape" type="CollisionShape3D" parent="Rocks/Rock66" unique_id=1473538121]
 shape = SubResource("ConvexPolygonShape3D_x42mp")
 
-[node name="Rock67" type="StaticBody3D" parent="Rocks" unique_id=599364570]
+[node name="Rock67" type="StaticBody3D" parent="Rocks" unique_id=2023563634]
 transform = Transform3D(0.16724586, 0, -0.98591524, 0, 1, 0, 0.98591524, 0, 0.16724586, -9.359299, 5.300844, -21.967188)
 
-[node name="Mesh" type="MeshInstance3D" parent="Rocks/Rock67" unique_id=1138229705]
+[node name="Mesh" type="MeshInstance3D" parent="Rocks/Rock67" unique_id=935754341]
 transform = Transform3D(1.6063101, 0, 0, 0, 1.6063101, 0, 0, 0, 1.6063101, 0, 0, 0)
 mesh = ExtResource("15_uunin")
 
-[node name="Shape" type="CollisionShape3D" parent="Rocks/Rock67" unique_id=1706889842]
+[node name="Shape" type="CollisionShape3D" parent="Rocks/Rock67" unique_id=1905514947]
 shape = SubResource("ConvexPolygonShape3D_6tff2")
 
-[node name="Rock68" type="StaticBody3D" parent="Rocks" unique_id=115271935]
+[node name="Rock68" type="StaticBody3D" parent="Rocks" unique_id=654967]
 transform = Transform3D(-0.4893331, 0, -0.87209696, 0, 1, 0, 0.87209696, 0, -0.4893331, -9.47473, 4.8960543, -20.826292)
 
-[node name="Mesh" type="MeshInstance3D" parent="Rocks/Rock68" unique_id=306013831]
+[node name="Mesh" type="MeshInstance3D" parent="Rocks/Rock68" unique_id=2036620200]
 transform = Transform3D(0.98759925, 0, 0, 0, 0.98759925, 0, 0, 0, 0.98759925, 0, 0, 0)
 mesh = ExtResource("8_dllcq")
 
-[node name="Shape" type="CollisionShape3D" parent="Rocks/Rock68" unique_id=1720006659]
+[node name="Shape" type="CollisionShape3D" parent="Rocks/Rock68" unique_id=1673008133]
 shape = SubResource("ConvexPolygonShape3D_s0qte")
 
-[node name="Rock69" type="StaticBody3D" parent="Rocks" unique_id=107215457]
+[node name="Rock69" type="StaticBody3D" parent="Rocks" unique_id=63806911]
 transform = Transform3D(-0.9947508, 0, -0.1023273, 0, 1, 0, 0.1023273, 0, -0.9947508, -11.177397, 5.6669097, -22.38413)
 
-[node name="Mesh" type="MeshInstance3D" parent="Rocks/Rock69" unique_id=963386469]
+[node name="Mesh" type="MeshInstance3D" parent="Rocks/Rock69" unique_id=1368683963]
 transform = Transform3D(1.7167109, 0, 0, 0, 1.7167109, 0, 0, 0, 1.7167109, 0, 0, 0)
 mesh = ExtResource("12_j4ume")
 
-[node name="Shape" type="CollisionShape3D" parent="Rocks/Rock69" unique_id=1503760473]
+[node name="Shape" type="CollisionShape3D" parent="Rocks/Rock69" unique_id=555226528]
 shape = SubResource("ConvexPolygonShape3D_him60")
 
-[node name="Rock70" type="StaticBody3D" parent="Rocks" unique_id=272710947]
+[node name="Rock70" type="StaticBody3D" parent="Rocks" unique_id=1636911983]
 transform = Transform3D(0.12392441, 0, 0.9922917, 0, 1, 0, -0.9922917, 0, 0.12392441, -11.287032, 5.1505218, -21.001059)
 
-[node name="Mesh" type="MeshInstance3D" parent="Rocks/Rock70" unique_id=1261880266]
+[node name="Mesh" type="MeshInstance3D" parent="Rocks/Rock70" unique_id=167493348]
 transform = Transform3D(1.062993, 0, 0, 0, 1.062993, 0, 0, 0, 1.062993, 0, 0, 0)
 mesh = ExtResource("16_ps6ic")
 
-[node name="Shape" type="CollisionShape3D" parent="Rocks/Rock70" unique_id=1965833884]
+[node name="Shape" type="CollisionShape3D" parent="Rocks/Rock70" unique_id=1637162726]
 shape = SubResource("ConvexPolygonShape3D_30t82")
 
-[node name="Rock71" type="StaticBody3D" parent="Rocks" unique_id=2007573785]
+[node name="Rock71" type="StaticBody3D" parent="Rocks" unique_id=2145601465]
 transform = Transform3D(-0.99841267, 0, -0.05632193, 0, 1, 0, 0.05632193, 0, -0.99841267, 5.279082, 4.137639, -21.505836)
 
-[node name="Mesh" type="MeshInstance3D" parent="Rocks/Rock71" unique_id=438095326]
+[node name="Mesh" type="MeshInstance3D" parent="Rocks/Rock71" unique_id=376594448]
 transform = Transform3D(1.3749007, 0, 0, 0, 1.3749007, 0, 0, 0, 1.3749007, 0, 0, 0)
 mesh = ExtResource("17_1v5kf")
 
-[node name="Shape" type="CollisionShape3D" parent="Rocks/Rock71" unique_id=1131640787]
+[node name="Shape" type="CollisionShape3D" parent="Rocks/Rock71" unique_id=1236908915]
 shape = SubResource("ConvexPolygonShape3D_0ak3s")
 
-[node name="Rock72" type="StaticBody3D" parent="Rocks" unique_id=1013828872]
+[node name="Rock72" type="StaticBody3D" parent="Rocks" unique_id=1937771620]
 transform = Transform3D(0.3495927, 0, 0.9369018, 0, 1, 0, -0.9369018, 0, 0.3495927, 4.8145413, 3.5293088, -20.279627)
 
-[node name="Mesh" type="MeshInstance3D" parent="Rocks/Rock72" unique_id=1904965762]
+[node name="Mesh" type="MeshInstance3D" parent="Rocks/Rock72" unique_id=1856688666]
 transform = Transform3D(0.9903962, 0, 0, 0, 0.9903962, 0, 0, 0, 0.9903962, 0, 0, 0)
 mesh = ExtResource("18_d1cq5")
 
-[node name="Shape" type="CollisionShape3D" parent="Rocks/Rock72" unique_id=1999983398]
+[node name="Shape" type="CollisionShape3D" parent="Rocks/Rock72" unique_id=1049528340]
 shape = SubResource("ConvexPolygonShape3D_rjqad")
 
-[node name="Rock73" type="StaticBody3D" parent="Rocks" unique_id=2022341265]
+[node name="Rock73" type="StaticBody3D" parent="Rocks" unique_id=612648634]
 transform = Transform3D(0.25038463, 0, -0.96814644, 0, 1, 0, 0.96814644, 0, 0.25038463, 6.8328295, 4.4083977, -21.321339)
 
-[node name="Mesh" type="MeshInstance3D" parent="Rocks/Rock73" unique_id=500022104]
+[node name="Mesh" type="MeshInstance3D" parent="Rocks/Rock73" unique_id=1186046977]
 transform = Transform3D(1.5160763, 0, 0, 0, 1.5160763, 0, 0, 0, 1.5160763, 0, 0, 0)
 mesh = ExtResource("9_xcq3r")
 
-[node name="Shape" type="CollisionShape3D" parent="Rocks/Rock73" unique_id=806516428]
+[node name="Shape" type="CollisionShape3D" parent="Rocks/Rock73" unique_id=1352979926]
 shape = SubResource("ConvexPolygonShape3D_o1gmr")
 
-[node name="Rock74" type="StaticBody3D" parent="Rocks" unique_id=1460774122]
+[node name="Rock74" type="StaticBody3D" parent="Rocks" unique_id=133658899]
 transform = Transform3D(0.8674311, 0, 0.49755728, 0, 1, 0, -0.49755728, 0, 0.8674311, 6.6461897, 4.1513305, -20.031841)
 
-[node name="Mesh" type="MeshInstance3D" parent="Rocks/Rock74" unique_id=1032137143]
+[node name="Mesh" type="MeshInstance3D" parent="Rocks/Rock74" unique_id=1558187437]
 transform = Transform3D(2.8670692, 0, 0, 0, 2.8670692, 0, 0, 0, 2.8670692, 0, 0, 0)
 mesh = ExtResource("14_y0cuy")
 
-[node name="Shape" type="CollisionShape3D" parent="Rocks/Rock74" unique_id=1197008113]
+[node name="Shape" type="CollisionShape3D" parent="Rocks/Rock74" unique_id=956092293]
 shape = SubResource("ConvexPolygonShape3D_ng0rd")
 
-[node name="Rock75" type="StaticBody3D" parent="Rocks" unique_id=938033058]
+[node name="Rock75" type="StaticBody3D" parent="Rocks" unique_id=940376315]
 transform = Transform3D(-0.049653597, 0, -0.9987665, 0, 1, 0, 0.9987665, 0, -0.049653597, 8.718907, 5.447023, -21.042145)
 
-[node name="Mesh" type="MeshInstance3D" parent="Rocks/Rock75" unique_id=1298183784]
+[node name="Mesh" type="MeshInstance3D" parent="Rocks/Rock75" unique_id=1882491858]
 transform = Transform3D(2.7041495, 0, 0, 0, 2.7041495, 0, 0, 0, 2.7041495, 0, 0, 0)
 mesh = ExtResource("14_y0cuy")
 
-[node name="Shape" type="CollisionShape3D" parent="Rocks/Rock75" unique_id=1373316750]
+[node name="Shape" type="CollisionShape3D" parent="Rocks/Rock75" unique_id=111798392]
 shape = SubResource("ConvexPolygonShape3D_4jw3h")
 
-[node name="Rock76" type="StaticBody3D" parent="Rocks" unique_id=1285169073]
+[node name="Rock76" type="StaticBody3D" parent="Rocks" unique_id=1040253971]
 transform = Transform3D(-0.9854844, 0, 0.16976577, 0, 1, 0, -0.16976577, 0, -0.9854844, 8.38959, 4.8845954, -19.850931)
 
-[node name="Mesh" type="MeshInstance3D" parent="Rocks/Rock76" unique_id=283532693]
+[node name="Mesh" type="MeshInstance3D" parent="Rocks/Rock76" unique_id=1055462749]
 transform = Transform3D(0.92785966, 0, 0, 0, 0.92785966, 0, 0, 0, 0.92785966, 0, 0, 0)
 mesh = ExtResource("8_dllcq")
 
-[node name="Shape" type="CollisionShape3D" parent="Rocks/Rock76" unique_id=1350900781]
+[node name="Shape" type="CollisionShape3D" parent="Rocks/Rock76" unique_id=900830209]
 shape = SubResource("ConvexPolygonShape3D_4i05a")
 
-[node name="Rock77" type="StaticBody3D" parent="Rocks" unique_id=296429174]
+[node name="Rock77" type="StaticBody3D" parent="Rocks" unique_id=120848298]
 transform = Transform3D(0.7417176, 0, -0.67071235, 0, 1, 0, 0.67071235, 0, 0.7417176, 10.274993, 6.1108847, -21.253893)
 
-[node name="Mesh" type="MeshInstance3D" parent="Rocks/Rock77" unique_id=317458023]
+[node name="Mesh" type="MeshInstance3D" parent="Rocks/Rock77" unique_id=1919793481]
 transform = Transform3D(1.2757119, 0, 0, 0, 1.2757119, 0, 0, 0, 1.2757119, 0, 0, 0)
 mesh = ExtResource("17_1v5kf")
 
-[node name="Shape" type="CollisionShape3D" parent="Rocks/Rock77" unique_id=1631020991]
+[node name="Shape" type="CollisionShape3D" parent="Rocks/Rock77" unique_id=520146287]
 shape = SubResource("ConvexPolygonShape3D_laoi3")
 
-[node name="Rock78" type="StaticBody3D" parent="Rocks" unique_id=1256130192]
+[node name="Rock78" type="StaticBody3D" parent="Rocks" unique_id=1766033721]
 transform = Transform3D(-0.67930394, 0, -0.73385704, 0, 1, 0, 0.73385704, 0, -0.67930394, 10.129755, 5.204856, -19.779121)
 
-[node name="Mesh" type="MeshInstance3D" parent="Rocks/Rock78" unique_id=276274432]
+[node name="Mesh" type="MeshInstance3D" parent="Rocks/Rock78" unique_id=978881888]
 transform = Transform3D(1.2187495, 0, 0, 0, 1.2187495, 0, 0, 0, 1.2187495, 0, 0, 0)
 mesh = ExtResource("15_uunin")
 
-[node name="Shape" type="CollisionShape3D" parent="Rocks/Rock78" unique_id=1815534914]
+[node name="Shape" type="CollisionShape3D" parent="Rocks/Rock78" unique_id=1209144871]
 shape = SubResource("ConvexPolygonShape3D_2g8yc")
 
-[node name="Rock79" type="StaticBody3D" parent="Rocks" unique_id=976329343]
+[node name="Rock79" type="StaticBody3D" parent="Rocks" unique_id=1658764772]
 transform = Transform3D(0.87802374, 0, 0.4786171, 0, 1, 0, -0.4786171, 0, 0.87802374, 12.447904, 5.7726707, -20.821468)
 
-[node name="Mesh" type="MeshInstance3D" parent="Rocks/Rock79" unique_id=1275681281]
+[node name="Mesh" type="MeshInstance3D" parent="Rocks/Rock79" unique_id=563917071]
 transform = Transform3D(1.676124, 0, 0, 0, 1.676124, 0, 0, 0, 1.676124, 0, 0, 0)
 mesh = ExtResource("9_xcq3r")
 
-[node name="Shape" type="CollisionShape3D" parent="Rocks/Rock79" unique_id=581237138]
+[node name="Shape" type="CollisionShape3D" parent="Rocks/Rock79" unique_id=2075782189]
 shape = SubResource("ConvexPolygonShape3D_so75r")
 
-[node name="Rock80" type="StaticBody3D" parent="Rocks" unique_id=1585271081]
+[node name="Rock80" type="StaticBody3D" parent="Rocks" unique_id=1619545296]
 transform = Transform3D(0.815016, 0, 0.57943845, 0, 1, 0, -0.57943845, 0, 0.815016, 12.378415, 5.780191, -19.540861)
 
-[node name="Mesh" type="MeshInstance3D" parent="Rocks/Rock80" unique_id=927977628]
+[node name="Mesh" type="MeshInstance3D" parent="Rocks/Rock80" unique_id=768715098]
 transform = Transform3D(1.4645247, 0, 0, 0, 1.4645247, 0, 0, 0, 1.4645247, 0, 0, 0)
 mesh = ExtResource("11_1uw3n")
 
-[node name="Shape" type="CollisionShape3D" parent="Rocks/Rock80" unique_id=775300404]
+[node name="Shape" type="CollisionShape3D" parent="Rocks/Rock80" unique_id=165751456]
 shape = SubResource("ConvexPolygonShape3D_ndoka")
 
-[node name="Rock81" type="StaticBody3D" parent="Rocks" unique_id=671636770]
+[node name="Rock81" type="StaticBody3D" parent="Rocks" unique_id=1654827237]
 transform = Transform3D(0.8275284, 0, 0.56142384, 0, 1, 0, -0.56142384, 0, 0.8275284, 1.8549737, 4.4977074, -23.135223)
 
-[node name="Mesh" type="MeshInstance3D" parent="Rocks/Rock81" unique_id=959862824]
+[node name="Mesh" type="MeshInstance3D" parent="Rocks/Rock81" unique_id=1070891609]
 transform = Transform3D(1.105021, 0, 0, 0, 1.105021, 0, 0, 0, 1.105021, 0, 0, 0)
 mesh = ExtResource("13_gqc62")
 
-[node name="Shape" type="CollisionShape3D" parent="Rocks/Rock81" unique_id=189152594]
+[node name="Shape" type="CollisionShape3D" parent="Rocks/Rock81" unique_id=822950046]
 shape = SubResource("ConvexPolygonShape3D_k8c4s")
 
-[node name="Rock82" type="StaticBody3D" parent="Rocks" unique_id=1194284664]
+[node name="Rock82" type="StaticBody3D" parent="Rocks" unique_id=504870953]
 transform = Transform3D(0.95722085, 0, -0.2893584, 0, 1, 0, 0.2893584, 0, 0.95722085, -5.6426344, 1.0943812, -11.324999)
 
-[node name="Mesh" type="MeshInstance3D" parent="Rocks/Rock82" unique_id=226028203]
+[node name="Mesh" type="MeshInstance3D" parent="Rocks/Rock82" unique_id=1784810085]
 transform = Transform3D(2.4206889, 0, 0, 0, 2.4206889, 0, 0, 0, 2.4206889, 0, 0, 0)
 mesh = ExtResource("14_y0cuy")
 
-[node name="Shape" type="CollisionShape3D" parent="Rocks/Rock82" unique_id=960054201]
+[node name="Shape" type="CollisionShape3D" parent="Rocks/Rock82" unique_id=914701721]
 shape = SubResource("ConvexPolygonShape3D_lflen")
 
-[node name="Rock83" type="StaticBody3D" parent="Rocks" unique_id=1474846986]
+[node name="Rock83" type="StaticBody3D" parent="Rocks" unique_id=75551056]
 transform = Transform3D(0.9947612, 0, 0.10222575, 0, 1, 0, -0.10222575, 0, 0.9947612, -6.0065956, 0.50049466, -10.264061)
 
-[node name="Mesh" type="MeshInstance3D" parent="Rocks/Rock83" unique_id=1442973187]
+[node name="Mesh" type="MeshInstance3D" parent="Rocks/Rock83" unique_id=1163133462]
 transform = Transform3D(1.1127028, 0, 0, 0, 1.1127028, 0, 0, 0, 1.1127028, 0, 0, 0)
 mesh = ExtResource("20_kqhjb")
 
-[node name="Shape" type="CollisionShape3D" parent="Rocks/Rock83" unique_id=1141642359]
+[node name="Shape" type="CollisionShape3D" parent="Rocks/Rock83" unique_id=1019845109]
 shape = SubResource("ConvexPolygonShape3D_as55t")
 
-[node name="Rock84" type="StaticBody3D" parent="Rocks" unique_id=1784383705]
+[node name="Rock84" type="StaticBody3D" parent="Rocks" unique_id=1785645683]
 transform = Transform3D(0.49960947, 0, 0.86625075, 0, 1, 0, -0.86625075, 0, 0.49960947, -7.3773313, 2.0624404, -12.096496)
 
-[node name="Mesh" type="MeshInstance3D" parent="Rocks/Rock84" unique_id=22998015]
+[node name="Mesh" type="MeshInstance3D" parent="Rocks/Rock84" unique_id=982578318]
 transform = Transform3D(2.067048, 0, 0, 0, 2.067048, 0, 0, 0, 2.067048, 0, 0, 0)
 mesh = ExtResource("10_vtxw7")
 
-[node name="Shape" type="CollisionShape3D" parent="Rocks/Rock84" unique_id=1927225695]
+[node name="Shape" type="CollisionShape3D" parent="Rocks/Rock84" unique_id=1589049603]
 shape = SubResource("ConvexPolygonShape3D_mssgh")
 
-[node name="Rock85" type="StaticBody3D" parent="Rocks" unique_id=692663596]
+[node name="Rock85" type="StaticBody3D" parent="Rocks" unique_id=2141032250]
 transform = Transform3D(-0.28432283, 0, -0.9587286, 0, 1, 0, 0.9587286, 0, -0.28432283, -7.7232356, 0.99667376, -10.462234)
 
-[node name="Mesh" type="MeshInstance3D" parent="Rocks/Rock85" unique_id=500078912]
+[node name="Mesh" type="MeshInstance3D" parent="Rocks/Rock85" unique_id=1691849193]
 transform = Transform3D(0.8780136, 0, 0, 0, 0.8780136, 0, 0, 0, 0.8780136, 0, 0, 0)
 mesh = ExtResource("20_kqhjb")
 
-[node name="Shape" type="CollisionShape3D" parent="Rocks/Rock85" unique_id=1456585784]
+[node name="Shape" type="CollisionShape3D" parent="Rocks/Rock85" unique_id=1134972664]
 shape = SubResource("ConvexPolygonShape3D_nrmgr")
 
-[node name="Rock86" type="StaticBody3D" parent="Rocks" unique_id=2146919395]
+[node name="Rock86" type="StaticBody3D" parent="Rocks" unique_id=830539637]
 transform = Transform3D(-0.17075263, 0, 0.98531395, 0, 1, 0, -0.98531395, 0, -0.17075263, -9.178846, 2.668229, -12.469162)
 
-[node name="Mesh" type="MeshInstance3D" parent="Rocks/Rock86" unique_id=1689974597]
+[node name="Mesh" type="MeshInstance3D" parent="Rocks/Rock86" unique_id=1224073300]
 transform = Transform3D(0.97518235, 0, 0, 0, 0.97518235, 0, 0, 0, 0.97518235, 0, 0, 0)
 mesh = ExtResource("8_dllcq")
 
-[node name="Shape" type="CollisionShape3D" parent="Rocks/Rock86" unique_id=1502819889]
+[node name="Shape" type="CollisionShape3D" parent="Rocks/Rock86" unique_id=1204992140]
 shape = SubResource("ConvexPolygonShape3D_uwdks")
 
-[node name="Rock87" type="StaticBody3D" parent="Rocks" unique_id=1630596696]
+[node name="Rock87" type="StaticBody3D" parent="Rocks" unique_id=1515429185]
 transform = Transform3D(-0.3354542, 0, 0.94205654, 0, 1, 0, -0.94205654, 0, -0.3354542, -9.2645035, 1.299972, -11.055537)
 
-[node name="Mesh" type="MeshInstance3D" parent="Rocks/Rock87" unique_id=69002203]
+[node name="Mesh" type="MeshInstance3D" parent="Rocks/Rock87" unique_id=337270464]
 transform = Transform3D(1.3556674, 0, 0, 0, 1.3556674, 0, 0, 0, 1.3556674, 0, 0, 0)
 mesh = ExtResource("11_1uw3n")
 
-[node name="Shape" type="CollisionShape3D" parent="Rocks/Rock87" unique_id=68786228]
+[node name="Shape" type="CollisionShape3D" parent="Rocks/Rock87" unique_id=1796237127]
 shape = SubResource("ConvexPolygonShape3D_474ry")
 
-[node name="Rock88" type="StaticBody3D" parent="Rocks" unique_id=1045360096]
+[node name="Rock88" type="StaticBody3D" parent="Rocks" unique_id=1877191088]
 transform = Transform3D(0.6493681, 0, 0.76047426, 0, 1, 0, -0.76047426, 0, 0.6493681, -10.64183, 2.790298, -12.658387)
 
-[node name="Mesh" type="MeshInstance3D" parent="Rocks/Rock88" unique_id=1334404312]
+[node name="Mesh" type="MeshInstance3D" parent="Rocks/Rock88" unique_id=1605675287]
 transform = Transform3D(1.9549707, 0, 0, 0, 1.9549707, 0, 0, 0, 1.9549707, 0, 0, 0)
 mesh = ExtResource("14_y0cuy")
 
-[node name="Shape" type="CollisionShape3D" parent="Rocks/Rock88" unique_id=1979561475]
+[node name="Shape" type="CollisionShape3D" parent="Rocks/Rock88" unique_id=1864450528]
 shape = SubResource("ConvexPolygonShape3D_whbn0")
 
-[node name="Rock89" type="StaticBody3D" parent="Rocks" unique_id=458394272]
+[node name="Rock89" type="StaticBody3D" parent="Rocks" unique_id=1260879715]
 transform = Transform3D(0.23482278, 0, -0.9720382, 0, 1, 0, 0.9720382, 0, 0.23482278, -10.911794, 1.5481564, -11.41052)
 
-[node name="Mesh" type="MeshInstance3D" parent="Rocks/Rock89" unique_id=1698534898]
+[node name="Mesh" type="MeshInstance3D" parent="Rocks/Rock89" unique_id=1758825304]
 transform = Transform3D(2.4985297, 0, 0, 0, 2.4985297, 0, 0, 0, 2.4985297, 0, 0, 0)
 mesh = ExtResource("14_y0cuy")
 
-[node name="Shape" type="CollisionShape3D" parent="Rocks/Rock89" unique_id=1603685329]
+[node name="Shape" type="CollisionShape3D" parent="Rocks/Rock89" unique_id=1659079996]
 shape = SubResource("ConvexPolygonShape3D_hiwv2")
 
-[node name="Rock90" type="StaticBody3D" parent="Rocks" unique_id=626963803]
+[node name="Rock90" type="StaticBody3D" parent="Rocks" unique_id=1517271577]
 transform = Transform3D(0.51238006, 0, 0.8587588, 0, 1, 0, -0.8587588, 0, 0.51238006, -12.633512, 2.1248925, -12.805632)
 
-[node name="Mesh" type="MeshInstance3D" parent="Rocks/Rock90" unique_id=98612857]
+[node name="Mesh" type="MeshInstance3D" parent="Rocks/Rock90" unique_id=1824421451]
 transform = Transform3D(1.6863631, 0, 0, 0, 1.6863631, 0, 0, 0, 1.6863631, 0, 0, 0)
 mesh = ExtResource("9_xcq3r")
 
-[node name="Shape" type="CollisionShape3D" parent="Rocks/Rock90" unique_id=510003300]
+[node name="Shape" type="CollisionShape3D" parent="Rocks/Rock90" unique_id=1875521949]
 shape = SubResource("ConvexPolygonShape3D_6p5we")
 
-[node name="Rock91" type="StaticBody3D" parent="Rocks" unique_id=1766897397]
+[node name="Rock91" type="StaticBody3D" parent="Rocks" unique_id=998515780]
 transform = Transform3D(0.6980695, 0, 0.71602994, 0, 1, 0, -0.71602994, 0, 0.6980695, -12.937818, 1.8534971, -11.7768345)
 
-[node name="Mesh" type="MeshInstance3D" parent="Rocks/Rock91" unique_id=623339177]
+[node name="Mesh" type="MeshInstance3D" parent="Rocks/Rock91" unique_id=1140392169]
 transform = Transform3D(2.1483088, 0, 0, 0, 2.1483088, 0, 0, 0, 2.1483088, 0, 0, 0)
 mesh = ExtResource("13_gqc62")
 
-[node name="Shape" type="CollisionShape3D" parent="Rocks/Rock91" unique_id=920789184]
+[node name="Shape" type="CollisionShape3D" parent="Rocks/Rock91" unique_id=596678317]
 shape = SubResource("ConvexPolygonShape3D_iy53w")
 
-[node name="Rock92" type="StaticBody3D" parent="Rocks" unique_id=787020713]
+[node name="Rock92" type="StaticBody3D" parent="Rocks" unique_id=1156760551]
 transform = Transform3D(-0.12649937, 0, 0.99196666, 0, 1, 0, -0.99196666, 0, -0.12649937, 3.2357044, 1.2688402, -9.584802)
 
-[node name="Mesh" type="MeshInstance3D" parent="Rocks/Rock92" unique_id=1594343223]
+[node name="Mesh" type="MeshInstance3D" parent="Rocks/Rock92" unique_id=1296657337]
 transform = Transform3D(2.2249565, 0, 0, 0, 2.2249565, 0, 0, 0, 2.2249565, 0, 0, 0)
 mesh = ExtResource("14_y0cuy")
 
-[node name="Shape" type="CollisionShape3D" parent="Rocks/Rock92" unique_id=1647256116]
+[node name="Shape" type="CollisionShape3D" parent="Rocks/Rock92" unique_id=250361911]
 shape = SubResource("ConvexPolygonShape3D_wa6ll")
 
-[node name="Rock93" type="StaticBody3D" parent="Rocks" unique_id=1744624481]
+[node name="Rock93" type="StaticBody3D" parent="Rocks" unique_id=1047552228]
 transform = Transform3D(-0.81883204, 0, 0.5740332, 0, 1, 0, -0.5740332, 0, -0.81883204, 3.2124002, 0.28464925, -8.421509)
 
-[node name="Mesh" type="MeshInstance3D" parent="Rocks/Rock93" unique_id=942416960]
+[node name="Mesh" type="MeshInstance3D" parent="Rocks/Rock93" unique_id=756012438]
 transform = Transform3D(1.1165575, 0, 0, 0, 1.1165575, 0, 0, 0, 1.1165575, 0, 0, 0)
 mesh = ExtResource("9_xcq3r")
 
-[node name="Shape" type="CollisionShape3D" parent="Rocks/Rock93" unique_id=1328955530]
+[node name="Shape" type="CollisionShape3D" parent="Rocks/Rock93" unique_id=1907781149]
 shape = SubResource("ConvexPolygonShape3D_qdoot")
 
-[node name="Rock94" type="StaticBody3D" parent="Rocks" unique_id=442593591]
+[node name="Rock94" type="StaticBody3D" parent="Rocks" unique_id=757554575]
 transform = Transform3D(-0.09542514, 0, -0.9954366, 0, 1, 0, 0.9954366, 0, -0.09542514, 5.0268326, 1.557514, -9.224038)
 
-[node name="Mesh" type="MeshInstance3D" parent="Rocks/Rock94" unique_id=595991068]
+[node name="Mesh" type="MeshInstance3D" parent="Rocks/Rock94" unique_id=164087896]
 transform = Transform3D(1.515106, 0, 0, 0, 1.515106, 0, 0, 0, 1.515106, 0, 0, 0)
 mesh = ExtResource("17_1v5kf")
 
-[node name="Shape" type="CollisionShape3D" parent="Rocks/Rock94" unique_id=519568083]
+[node name="Shape" type="CollisionShape3D" parent="Rocks/Rock94" unique_id=609987447]
 shape = SubResource("ConvexPolygonShape3D_spblu")
 
-[node name="Rock95" type="StaticBody3D" parent="Rocks" unique_id=318005941]
+[node name="Rock95" type="StaticBody3D" parent="Rocks" unique_id=808720867]
 transform = Transform3D(0.9793619, 0, 0.20211445, 0, 1, 0, -0.20211445, 0, 0.9793619, 5.2057657, 0.70363903, -8.113043)
 
-[node name="Mesh" type="MeshInstance3D" parent="Rocks/Rock95" unique_id=1033814521]
+[node name="Mesh" type="MeshInstance3D" parent="Rocks/Rock95" unique_id=76457925]
 transform = Transform3D(1.7269926, 0, 0, 0, 1.7269926, 0, 0, 0, 1.7269926, 0, 0, 0)
 mesh = ExtResource("9_xcq3r")
 
-[node name="Shape" type="CollisionShape3D" parent="Rocks/Rock95" unique_id=265137014]
+[node name="Shape" type="CollisionShape3D" parent="Rocks/Rock95" unique_id=1715357321]
 shape = SubResource("ConvexPolygonShape3D_80up4")
 
-[node name="Rock96" type="StaticBody3D" parent="Rocks" unique_id=2051619079]
+[node name="Rock96" type="StaticBody3D" parent="Rocks" unique_id=429524147]
 transform = Transform3D(-0.43180075, 0, 0.901969, 0, 1, 0, -0.901969, 0, -0.43180075, 6.9347606, 1.9232112, -8.789325)
 
-[node name="Mesh" type="MeshInstance3D" parent="Rocks/Rock96" unique_id=1446410457]
+[node name="Mesh" type="MeshInstance3D" parent="Rocks/Rock96" unique_id=1863380325]
 transform = Transform3D(1.2057642, 0, 0, 0, 1.2057642, 0, 0, 0, 1.2057642, 0, 0, 0)
 mesh = ExtResource("9_xcq3r")
 
-[node name="Shape" type="CollisionShape3D" parent="Rocks/Rock96" unique_id=900297679]
+[node name="Shape" type="CollisionShape3D" parent="Rocks/Rock96" unique_id=544132382]
 shape = SubResource("ConvexPolygonShape3D_atitl")
 
-[node name="Rock97" type="StaticBody3D" parent="Rocks" unique_id=1036362796]
+[node name="Rock97" type="StaticBody3D" parent="Rocks" unique_id=1164943148]
 transform = Transform3D(0.8103076, 0, -0.58600473, 0, 1, 0, 0.58600473, 0, 0.8103076, 6.5577116, 1.3603046, -7.847062)
 
-[node name="Mesh" type="MeshInstance3D" parent="Rocks/Rock97" unique_id=661496310]
+[node name="Mesh" type="MeshInstance3D" parent="Rocks/Rock97" unique_id=346619658]
 transform = Transform3D(1.3045179, 0, 0, 0, 1.3045179, 0, 0, 0, 1.3045179, 0, 0, 0)
 mesh = ExtResource("17_1v5kf")
 
-[node name="Shape" type="CollisionShape3D" parent="Rocks/Rock97" unique_id=1055364360]
+[node name="Shape" type="CollisionShape3D" parent="Rocks/Rock97" unique_id=464182453]
 shape = SubResource("ConvexPolygonShape3D_w6t8n")
 
-[node name="Rock98" type="StaticBody3D" parent="Rocks" unique_id=621330667]
+[node name="Rock98" type="StaticBody3D" parent="Rocks" unique_id=1376645873]
 transform = Transform3D(0.11839451, 0, -0.99296665, 0, 1, 0, 0.99296665, 0, 0.11839451, 9.047208, 2.522626, -8.377733)
 
-[node name="Mesh" type="MeshInstance3D" parent="Rocks/Rock98" unique_id=167975626]
+[node name="Mesh" type="MeshInstance3D" parent="Rocks/Rock98" unique_id=281073383]
 transform = Transform3D(1.4171131, 0, 0, 0, 1.4171131, 0, 0, 0, 1.4171131, 0, 0, 0)
 mesh = ExtResource("10_vtxw7")
 
-[node name="Shape" type="CollisionShape3D" parent="Rocks/Rock98" unique_id=346240128]
+[node name="Shape" type="CollisionShape3D" parent="Rocks/Rock98" unique_id=1636223926]
 shape = SubResource("ConvexPolygonShape3D_1ivpt")
 
-[node name="Rock99" type="StaticBody3D" parent="Rocks" unique_id=1660366791]
+[node name="Rock99" type="StaticBody3D" parent="Rocks" unique_id=954308920]
 transform = Transform3D(-0.4725882, 0, 0.8812834, 0, 1, 0, -0.8812834, 0, -0.4725882, 8.619354, 1.7683302, -7.3963294)
 
-[node name="Mesh" type="MeshInstance3D" parent="Rocks/Rock99" unique_id=585867938]
+[node name="Mesh" type="MeshInstance3D" parent="Rocks/Rock99" unique_id=1122805741]
 transform = Transform3D(0.75879353, 0, 0, 0, 0.75879353, 0, 0, 0, 0.75879353, 0, 0, 0)
 mesh = ExtResource("16_ps6ic")
 
-[node name="Shape" type="CollisionShape3D" parent="Rocks/Rock99" unique_id=495902465]
+[node name="Shape" type="CollisionShape3D" parent="Rocks/Rock99" unique_id=1205015780]
 shape = SubResource("ConvexPolygonShape3D_b5g7x")
 
-[node name="Rock100" type="StaticBody3D" parent="Rocks" unique_id=645007300]
+[node name="Rock100" type="StaticBody3D" parent="Rocks" unique_id=476776080]
 transform = Transform3D(-0.8663591, 0, -0.49942154, 0, 1, 0, 0.49942154, 0, -0.8663591, 10.693851, 3.202763, -8.276076)
 
-[node name="Mesh" type="MeshInstance3D" parent="Rocks/Rock100" unique_id=1325141320]
+[node name="Mesh" type="MeshInstance3D" parent="Rocks/Rock100" unique_id=1206112054]
 transform = Transform3D(1.1792417, 0, 0, 0, 1.1792417, 0, 0, 0, 1.1792417, 0, 0, 0)
 mesh = ExtResource("19_akfgr")
 
-[node name="Shape" type="CollisionShape3D" parent="Rocks/Rock100" unique_id=485000544]
+[node name="Shape" type="CollisionShape3D" parent="Rocks/Rock100" unique_id=37081169]
 shape = SubResource("ConvexPolygonShape3D_a6x3b")
 
-[node name="Rock101" type="StaticBody3D" parent="Rocks" unique_id=893541451]
+[node name="Rock101" type="StaticBody3D" parent="Rocks" unique_id=688795213]
 transform = Transform3D(0.96317536, 0, -0.268874, 0, 1, 0, 0.268874, 0, 0.96317536, 10.301552, 1.8736794, -6.7998934)
 
-[node name="Mesh" type="MeshInstance3D" parent="Rocks/Rock101" unique_id=1523654754]
+[node name="Mesh" type="MeshInstance3D" parent="Rocks/Rock101" unique_id=1470284966]
 transform = Transform3D(1.3716307, 0, 0, 0, 1.3716307, 0, 0, 0, 1.3716307, 0, 0, 0)
 mesh = ExtResource("17_1v5kf")
 
-[node name="Shape" type="CollisionShape3D" parent="Rocks/Rock101" unique_id=1416436477]
+[node name="Shape" type="CollisionShape3D" parent="Rocks/Rock101" unique_id=1250192289]
 shape = SubResource("ConvexPolygonShape3D_r377t")
 
-[node name="Rock102" type="StaticBody3D" parent="Rocks" unique_id=2056468250]
+[node name="Rock102" type="StaticBody3D" parent="Rocks" unique_id=1335995850]
 transform = Transform3D(0.9170947, 0, -0.39866936, 0, 1, 0, 0.39866936, 0, 0.9170947, 0.6049185, 2.2170248, -11.894739)
 
-[node name="Mesh" type="MeshInstance3D" parent="Rocks/Rock102" unique_id=1367833680]
+[node name="Mesh" type="MeshInstance3D" parent="Rocks/Rock102" unique_id=1554603289]
 transform = Transform3D(0.5515178, 0, 0, 0, 0.5515178, 0, 0, 0, 0.5515178, 0, 0, 0)
 mesh = ExtResource("18_d1cq5")
 
-[node name="Shape" type="CollisionShape3D" parent="Rocks/Rock102" unique_id=1252585582]
+[node name="Shape" type="CollisionShape3D" parent="Rocks/Rock102" unique_id=1979819370]
 shape = SubResource("ConvexPolygonShape3D_35qu0")
 
-[node name="Rock103" type="StaticBody3D" parent="Rocks" unique_id=1285641767]
+[node name="Rock103" type="StaticBody3D" parent="Rocks" unique_id=943136632]
 transform = Transform3D(0.57160604, 0, -0.8205282, 0, 1, 0, 0.8205282, 0, 0.57160604, -7.6956196, -1.1111237, 0.13834114)
 
-[node name="Mesh" type="MeshInstance3D" parent="Rocks/Rock103" unique_id=881397112]
+[node name="Mesh" type="MeshInstance3D" parent="Rocks/Rock103" unique_id=1045223550]
 transform = Transform3D(1.0528157, 0, 0, 0, 1.0528157, 0, 0, 0, 1.0528157, 0, 0, 0)
 mesh = ExtResource("16_ps6ic")
 
-[node name="Shape" type="CollisionShape3D" parent="Rocks/Rock103" unique_id=975955342]
+[node name="Shape" type="CollisionShape3D" parent="Rocks/Rock103" unique_id=656015711]
 shape = SubResource("ConvexPolygonShape3D_lstda")
 
-[node name="Rock104" type="StaticBody3D" parent="Rocks" unique_id=499379835]
+[node name="Rock104" type="StaticBody3D" parent="Rocks" unique_id=748879674]
 transform = Transform3D(-0.74464667, 0, 0.6674589, 0, 1, 0, -0.6674589, 0, -0.74464667, -7.711907, -1.34361, 1.895276)
 
-[node name="Mesh" type="MeshInstance3D" parent="Rocks/Rock104" unique_id=625457555]
+[node name="Mesh" type="MeshInstance3D" parent="Rocks/Rock104" unique_id=765101789]
 transform = Transform3D(0.79180175, 0, 0, 0, 0.79180175, 0, 0, 0, 0.79180175, 0, 0, 0)
 mesh = ExtResource("16_ps6ic")
 
-[node name="Shape" type="CollisionShape3D" parent="Rocks/Rock104" unique_id=958411352]
+[node name="Shape" type="CollisionShape3D" parent="Rocks/Rock104" unique_id=994108301]
 shape = SubResource("ConvexPolygonShape3D_2ri75")
 
-[node name="Rock105" type="StaticBody3D" parent="Rocks" unique_id=1284633682]
+[node name="Rock105" type="StaticBody3D" parent="Rocks" unique_id=2115742711]
 transform = Transform3D(0.13383941, 0, 0.99100304, 0, 1, 0, -0.99100304, 0, 0.13383941, -9.056649, -0.8300923, 0.40399438)
 
-[node name="Mesh" type="MeshInstance3D" parent="Rocks/Rock105" unique_id=1662476588]
+[node name="Mesh" type="MeshInstance3D" parent="Rocks/Rock105" unique_id=1946072520]
 transform = Transform3D(2.1788538, 0, 0, 0, 2.1788538, 0, 0, 0, 2.1788538, 0, 0, 0)
 mesh = ExtResource("12_j4ume")
 
-[node name="Shape" type="CollisionShape3D" parent="Rocks/Rock105" unique_id=144903930]
+[node name="Shape" type="CollisionShape3D" parent="Rocks/Rock105" unique_id=345963233]
 shape = SubResource("ConvexPolygonShape3D_klngx")
 
-[node name="Rock106" type="StaticBody3D" parent="Rocks" unique_id=118889699]
+[node name="Rock106" type="StaticBody3D" parent="Rocks" unique_id=1703710750]
 transform = Transform3D(-0.9997963, 0, 0.020184012, 0, 1, 0, -0.020184012, 0, -0.9997963, -9.196011, -0.7536128, 1.7212411)
 
-[node name="Mesh" type="MeshInstance3D" parent="Rocks/Rock106" unique_id=1795279909]
+[node name="Mesh" type="MeshInstance3D" parent="Rocks/Rock106" unique_id=18507018]
 transform = Transform3D(0.7082859, 0, 0, 0, 0.7082859, 0, 0, 0, 0.7082859, 0, 0, 0)
 mesh = ExtResource("18_d1cq5")
 
-[node name="Shape" type="CollisionShape3D" parent="Rocks/Rock106" unique_id=2145645172]
+[node name="Shape" type="CollisionShape3D" parent="Rocks/Rock106" unique_id=317651516]
 shape = SubResource("ConvexPolygonShape3D_4iaak")
 
-[node name="Rock107" type="StaticBody3D" parent="Rocks" unique_id=548992668]
+[node name="Rock107" type="StaticBody3D" parent="Rocks" unique_id=1587489723]
 transform = Transform3D(0.97549653, 0, -0.22001487, 0, 1, 0, 0.22001487, 0, 0.97549653, -11.114087, 0.06235054, 0.18246168)
 
-[node name="Mesh" type="MeshInstance3D" parent="Rocks/Rock107" unique_id=1370899800]
+[node name="Mesh" type="MeshInstance3D" parent="Rocks/Rock107" unique_id=736764352]
 transform = Transform3D(1.5684506, 0, 0, 0, 1.5684506, 0, 0, 0, 1.5684506, 0, 0, 0)
 mesh = ExtResource("13_gqc62")
 
-[node name="Shape" type="CollisionShape3D" parent="Rocks/Rock107" unique_id=103084687]
+[node name="Shape" type="CollisionShape3D" parent="Rocks/Rock107" unique_id=1271493043]
 shape = SubResource("ConvexPolygonShape3D_hgn74")
 
-[node name="Rock108" type="StaticBody3D" parent="Rocks" unique_id=218951327]
+[node name="Rock108" type="StaticBody3D" parent="Rocks" unique_id=1928838683]
 transform = Transform3D(-0.99909604, 0, -0.042509943, 0, 1, 0, 0.042509943, 0, -0.99909604, -10.953216, -0.34395823, 1.5517584)
 
-[node name="Mesh" type="MeshInstance3D" parent="Rocks/Rock108" unique_id=941023341]
+[node name="Mesh" type="MeshInstance3D" parent="Rocks/Rock108" unique_id=1453948613]
 transform = Transform3D(0.8538251, 0, 0, 0, 0.8538251, 0, 0, 0, 0.8538251, 0, 0, 0)
 mesh = ExtResource("18_d1cq5")
 
-[node name="Shape" type="CollisionShape3D" parent="Rocks/Rock108" unique_id=2109383996]
+[node name="Shape" type="CollisionShape3D" parent="Rocks/Rock108" unique_id=1720342578]
 shape = SubResource("ConvexPolygonShape3D_i0mnq")
 
-[node name="Rock109" type="StaticBody3D" parent="Rocks" unique_id=1998710818]
+[node name="Rock109" type="StaticBody3D" parent="Rocks" unique_id=1549503626]
 transform = Transform3D(0.8983085, 0, 0.43936527, 0, 1, 0, -0.43936527, 0, 0.8983085, -12.846306, -0.16868511, 0.39870006)
 
-[node name="Mesh" type="MeshInstance3D" parent="Rocks/Rock109" unique_id=422264551]
+[node name="Mesh" type="MeshInstance3D" parent="Rocks/Rock109" unique_id=1559176814]
 transform = Transform3D(1.721685, 0, 0, 0, 1.721685, 0, 0, 0, 1.721685, 0, 0, 0)
 mesh = ExtResource("19_akfgr")
 
-[node name="Shape" type="CollisionShape3D" parent="Rocks/Rock109" unique_id=370892044]
+[node name="Shape" type="CollisionShape3D" parent="Rocks/Rock109" unique_id=2027858966]
 shape = SubResource("ConvexPolygonShape3D_niuyu")
 
-[node name="Rock110" type="StaticBody3D" parent="Rocks" unique_id=958488239]
+[node name="Rock110" type="StaticBody3D" parent="Rocks" unique_id=1230173507]
 transform = Transform3D(0.6173542, 0, 0.78668535, 0, 1, 0, -0.78668535, 0, 0.6173542, -13.04507, -0.0898788, 1.569021)
 
-[node name="Mesh" type="MeshInstance3D" parent="Rocks/Rock110" unique_id=1742942879]
+[node name="Mesh" type="MeshInstance3D" parent="Rocks/Rock110" unique_id=381943816]
 transform = Transform3D(1.5562512, 0, 0, 0, 1.5562512, 0, 0, 0, 1.5562512, 0, 0, 0)
 mesh = ExtResource("11_1uw3n")
 
-[node name="Shape" type="CollisionShape3D" parent="Rocks/Rock110" unique_id=1549980152]
+[node name="Shape" type="CollisionShape3D" parent="Rocks/Rock110" unique_id=1782160479]
 shape = SubResource("ConvexPolygonShape3D_02yke")
 
-[node name="Rock111" type="StaticBody3D" parent="Rocks" unique_id=101031770]
+[node name="Rock111" type="StaticBody3D" parent="Rocks" unique_id=534261136]
 transform = Transform3D(-0.11323993, 0, 0.99356765, 0, 1, 0, -0.99356765, 0, -0.11323993, -14.391945, 0.14911658, 0.32126307)
 
-[node name="Mesh" type="MeshInstance3D" parent="Rocks/Rock111" unique_id=1485359867]
+[node name="Mesh" type="MeshInstance3D" parent="Rocks/Rock111" unique_id=770743364]
 transform = Transform3D(1.6331236, 0, 0, 0, 1.6331236, 0, 0, 0, 1.6331236, 0, 0, 0)
 mesh = ExtResource("17_1v5kf")
 
-[node name="Shape" type="CollisionShape3D" parent="Rocks/Rock111" unique_id=1801544513]
+[node name="Shape" type="CollisionShape3D" parent="Rocks/Rock111" unique_id=1253265024]
 shape = SubResource("ConvexPolygonShape3D_j7e17")
 
-[node name="Rock112" type="StaticBody3D" parent="Rocks" unique_id=656556440]
+[node name="Rock112" type="StaticBody3D" parent="Rocks" unique_id=51367812]
 transform = Transform3D(-0.99327946, 0, -0.115741, 0, 1, 0, 0.115741, 0, -0.99327946, -14.532693, 0.16640177, 1.3384295)
 
-[node name="Mesh" type="MeshInstance3D" parent="Rocks/Rock112" unique_id=835721829]
+[node name="Mesh" type="MeshInstance3D" parent="Rocks/Rock112" unique_id=685180294]
 transform = Transform3D(1.5454619, 0, 0, 0, 1.5454619, 0, 0, 0, 1.5454619, 0, 0, 0)
 mesh = ExtResource("11_1uw3n")
 
-[node name="Shape" type="CollisionShape3D" parent="Rocks/Rock112" unique_id=1411745979]
+[node name="Shape" type="CollisionShape3D" parent="Rocks/Rock112" unique_id=1075308428]
 shape = SubResource("ConvexPolygonShape3D_18g4s")
 
-[node name="Rock113" type="StaticBody3D" parent="Rocks" unique_id=203294698]
+[node name="Rock113" type="StaticBody3D" parent="Rocks" unique_id=992012719]
 transform = Transform3D(0.8226513, 0, -0.56854624, 0, 1, 0, 0.56854624, 0, 0.8226513, 1.4936981, -1.1604161, 0.47127473)
 
-[node name="Mesh" type="MeshInstance3D" parent="Rocks/Rock113" unique_id=1783782669]
+[node name="Mesh" type="MeshInstance3D" parent="Rocks/Rock113" unique_id=2069456992]
 transform = Transform3D(2.1071167, 0, 0, 0, 2.1071167, 0, 0, 0, 2.1071167, 0, 0, 0)
 mesh = ExtResource("12_j4ume")
 
-[node name="Shape" type="CollisionShape3D" parent="Rocks/Rock113" unique_id=370364029]
+[node name="Shape" type="CollisionShape3D" parent="Rocks/Rock113" unique_id=1214247288]
 shape = SubResource("ConvexPolygonShape3D_l4hki")
 
-[node name="Rock114" type="StaticBody3D" parent="Rocks" unique_id=323996504]
+[node name="Rock114" type="StaticBody3D" parent="Rocks" unique_id=262512400]
 transform = Transform3D(0.9832523, 0, 0.18224952, 0, 1, 0, -0.18224952, 0, 0.9832523, 1.4874939, -1.7566717, 2.03748)
 
-[node name="Mesh" type="MeshInstance3D" parent="Rocks/Rock114" unique_id=158851989]
+[node name="Mesh" type="MeshInstance3D" parent="Rocks/Rock114" unique_id=698526141]
 transform = Transform3D(1.27977, 0, 0, 0, 1.27977, 0, 0, 0, 1.27977, 0, 0, 0)
 mesh = ExtResource("17_1v5kf")
 
-[node name="Shape" type="CollisionShape3D" parent="Rocks/Rock114" unique_id=217370860]
+[node name="Shape" type="CollisionShape3D" parent="Rocks/Rock114" unique_id=6336936]
 shape = SubResource("ConvexPolygonShape3D_snt03")
 
-[node name="Rock115" type="StaticBody3D" parent="Rocks" unique_id=1979305920]
+[node name="Rock115" type="StaticBody3D" parent="Rocks" unique_id=1255493922]
 transform = Transform3D(-0.9925552, 0, 0.121795446, 0, 1, 0, -0.121795446, 0, -0.9925552, 3.30754, -0.49601448, 0.44528955)
 
-[node name="Mesh" type="MeshInstance3D" parent="Rocks/Rock115" unique_id=142629961]
+[node name="Mesh" type="MeshInstance3D" parent="Rocks/Rock115" unique_id=1318351860]
 transform = Transform3D(0.970357, 0, 0, 0, 0.970357, 0, 0, 0, 0.970357, 0, 0, 0)
 mesh = ExtResource("20_kqhjb")
 
-[node name="Shape" type="CollisionShape3D" parent="Rocks/Rock115" unique_id=457579229]
+[node name="Shape" type="CollisionShape3D" parent="Rocks/Rock115" unique_id=1636739928]
 shape = SubResource("ConvexPolygonShape3D_iysh3")
 
-[node name="Rock116" type="StaticBody3D" parent="Rocks" unique_id=201684695]
+[node name="Rock116" type="StaticBody3D" parent="Rocks" unique_id=1368583208]
 transform = Transform3D(-0.449647, 0, -0.89320636, 0, 1, 0, 0.89320636, 0, -0.449647, 3.725252, -1.0209732, 1.8247793)
 
-[node name="Mesh" type="MeshInstance3D" parent="Rocks/Rock116" unique_id=37721426]
+[node name="Mesh" type="MeshInstance3D" parent="Rocks/Rock116" unique_id=514095652]
 transform = Transform3D(1.2135649, 0, 0, 0, 1.2135649, 0, 0, 0, 1.2135649, 0, 0, 0)
 mesh = ExtResource("20_kqhjb")
 
-[node name="Shape" type="CollisionShape3D" parent="Rocks/Rock116" unique_id=1274638257]
+[node name="Shape" type="CollisionShape3D" parent="Rocks/Rock116" unique_id=1501360740]
 shape = SubResource("ConvexPolygonShape3D_fllrs")
 
-[node name="Rock117" type="StaticBody3D" parent="Rocks" unique_id=1199210555]
+[node name="Rock117" type="StaticBody3D" parent="Rocks" unique_id=2084323489]
 transform = Transform3D(-0.076079614, 0, 0.9971017, 0, 1, 0, -0.9971017, 0, -0.076079614, 5.594039, -0.12493904, 0.6894332)
 
-[node name="Mesh" type="MeshInstance3D" parent="Rocks/Rock117" unique_id=1225590574]
+[node name="Mesh" type="MeshInstance3D" parent="Rocks/Rock117" unique_id=274399925]
 transform = Transform3D(1.9048799, 0, 0, 0, 1.9048799, 0, 0, 0, 1.9048799, 0, 0, 0)
 mesh = ExtResource("10_vtxw7")
 
-[node name="Shape" type="CollisionShape3D" parent="Rocks/Rock117" unique_id=656493787]
+[node name="Shape" type="CollisionShape3D" parent="Rocks/Rock117" unique_id=1147406088]
 shape = SubResource("ConvexPolygonShape3D_25rrp")
 
-[node name="Rock118" type="StaticBody3D" parent="Rocks" unique_id=99489822]
+[node name="Rock118" type="StaticBody3D" parent="Rocks" unique_id=919873303]
 transform = Transform3D(0.29619253, 0, 0.95512825, 0, 1, 0, -0.95512825, 0, 0.29619253, 5.072571, -0.70780975, 1.8652955)
 
-[node name="Mesh" type="MeshInstance3D" parent="Rocks/Rock118" unique_id=1015104558]
+[node name="Mesh" type="MeshInstance3D" parent="Rocks/Rock118" unique_id=560436057]
 transform = Transform3D(1.7742196, 0, 0, 0, 1.7742196, 0, 0, 0, 1.7742196, 0, 0, 0)
 mesh = ExtResource("15_uunin")
 
-[node name="Shape" type="CollisionShape3D" parent="Rocks/Rock118" unique_id=1912759396]
+[node name="Shape" type="CollisionShape3D" parent="Rocks/Rock118" unique_id=1836480139]
 shape = SubResource("ConvexPolygonShape3D_knurj")
 
-[node name="Rock119" type="StaticBody3D" parent="Rocks" unique_id=516811313]
+[node name="Rock119" type="StaticBody3D" parent="Rocks" unique_id=139915065]
 transform = Transform3D(0.9942451, 0, 0.10712922, 0, 1, 0, -0.10712922, 0, 0.9942451, 7.4148965, 0.1116384, 0.5481301)
 
-[node name="Mesh" type="MeshInstance3D" parent="Rocks/Rock119" unique_id=156385795]
+[node name="Mesh" type="MeshInstance3D" parent="Rocks/Rock119" unique_id=1799572044]
 transform = Transform3D(1.7259254, 0, 0, 0, 1.7259254, 0, 0, 0, 1.7259254, 0, 0, 0)
 mesh = ExtResource("17_1v5kf")
 
-[node name="Shape" type="CollisionShape3D" parent="Rocks/Rock119" unique_id=453386276]
+[node name="Shape" type="CollisionShape3D" parent="Rocks/Rock119" unique_id=1938479617]
 shape = SubResource("ConvexPolygonShape3D_8u6xd")
 
-[node name="Rock120" type="StaticBody3D" parent="Rocks" unique_id=1478609561]
+[node name="Rock120" type="StaticBody3D" parent="Rocks" unique_id=28391390]
 transform = Transform3D(0.050993208, 0, 0.998699, 0, 1, 0, -0.998699, 0, 0.050993208, 7.3000717, -0.34620616, 1.8897731)
 
-[node name="Mesh" type="MeshInstance3D" parent="Rocks/Rock120" unique_id=1252816256]
+[node name="Mesh" type="MeshInstance3D" parent="Rocks/Rock120" unique_id=268035550]
 transform = Transform3D(1.4579309, 0, 0, 0, 1.4579309, 0, 0, 0, 1.4579309, 0, 0, 0)
 mesh = ExtResource("17_1v5kf")
 
-[node name="Shape" type="CollisionShape3D" parent="Rocks/Rock120" unique_id=468160727]
+[node name="Shape" type="CollisionShape3D" parent="Rocks/Rock120" unique_id=1801344009]
 shape = SubResource("ConvexPolygonShape3D_6ymj8")
 
-[node name="Rock121" type="StaticBody3D" parent="Rocks" unique_id=335842312]
+[node name="Rock121" type="StaticBody3D" parent="Rocks" unique_id=1580584525]
 transform = Transform3D(0.71898645, 0, -0.6950241, 0, 1, 0, 0.6950241, 0, 0.71898645, 8.82711, -0.28467968, 1.0076272)
 
-[node name="Mesh" type="MeshInstance3D" parent="Rocks/Rock121" unique_id=1171552237]
+[node name="Mesh" type="MeshInstance3D" parent="Rocks/Rock121" unique_id=443213238]
 transform = Transform3D(1.5972718, 0, 0, 0, 1.5972718, 0, 0, 0, 1.5972718, 0, 0, 0)
 mesh = ExtResource("9_xcq3r")
 
-[node name="Shape" type="CollisionShape3D" parent="Rocks/Rock121" unique_id=490179063]
+[node name="Shape" type="CollisionShape3D" parent="Rocks/Rock121" unique_id=441717262]
 shape = SubResource("ConvexPolygonShape3D_bgaux")
 
-[node name="Rock122" type="StaticBody3D" parent="Rocks" unique_id=2103660564]
+[node name="Rock122" type="StaticBody3D" parent="Rocks" unique_id=1203735216]
 transform = Transform3D(0.1183036, 0, -0.9929775, 0, 1, 0, 0.9929775, 0, 0.1183036, 9.1055975, -0.17021897, 1.9240593)
 
-[node name="Mesh" type="MeshInstance3D" parent="Rocks/Rock122" unique_id=1342118731]
+[node name="Mesh" type="MeshInstance3D" parent="Rocks/Rock122" unique_id=1537138569]
 transform = Transform3D(1.8145082, 0, 0, 0, 1.8145082, 0, 0, 0, 1.8145082, 0, 0, 0)
 mesh = ExtResource("19_akfgr")
 
-[node name="Shape" type="CollisionShape3D" parent="Rocks/Rock122" unique_id=711685061]
+[node name="Shape" type="CollisionShape3D" parent="Rocks/Rock122" unique_id=1486492543]
 shape = SubResource("ConvexPolygonShape3D_xka7p")
 
-[node name="Rock123" type="StaticBody3D" parent="Rocks" unique_id=1103710503]
+[node name="Rock123" type="StaticBody3D" parent="Rocks" unique_id=42338884]
 transform = Transform3D(0.9867212, 0, -0.16242307, 0, 1, 0, 0.16242307, 0, 0.9867212, -1.4971054, -0.9133245, -1.0449805)
 
-[node name="Mesh" type="MeshInstance3D" parent="Rocks/Rock123" unique_id=189051736]
+[node name="Mesh" type="MeshInstance3D" parent="Rocks/Rock123" unique_id=858644468]
 transform = Transform3D(0.817096, 0, 0, 0, 0.817096, 0, 0, 0, 0.817096, 0, 0, 0)
 mesh = ExtResource("11_1uw3n")
 
-[node name="Shape" type="CollisionShape3D" parent="Rocks/Rock123" unique_id=1997770037]
+[node name="Shape" type="CollisionShape3D" parent="Rocks/Rock123" unique_id=842273304]
 shape = SubResource("ConvexPolygonShape3D_7gdf7")
 
-[node name="Trees" type="MultiMeshInstance3D" parent="." unique_id=589499724]
+[node name="Trees" type="MultiMeshInstance3D" parent="." unique_id=832519735]
 multimesh = ExtResource("21_td6h7")
 
-[node name="Grass" type="MultiMeshInstance3D" parent="." unique_id=263175189]
+[node name="Grass" type="MultiMeshInstance3D" parent="." unique_id=1952097983]
 cast_shadow = 0
 multimesh = ExtResource("22_c61wo")
 
-[node name="Camera" type="Camera3D" parent="." unique_id=1170866188]
+[node name="Camera" type="Camera3D" parent="." unique_id=1087064797]
 transform = Transform3D(0.9642054, 0.0051123514, 0.2651072, 0, 0.9998141, -0.019280504, -0.2651565, 0.018590366, 0.96402615, 5.5, 0.20000076, 14)
 current = true
 fov = 62.0
 script = ExtResource("23_lsf47")
 
-[node name="LogSpawn" type="Marker3D" parent="." unique_id=1230956767]
+[node name="LogSpawn" type="Marker3D" parent="." unique_id=871781914]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2.5088196, 7.104436, -41.0077)
 
-[node name="UI" type="CanvasLayer" parent="." unique_id=674475840]
+[node name="UI" type="CanvasLayer" parent="." unique_id=50833545]
 script = ExtResource("24_oy7ig")
 title = "09 - A cascade"
 description = "Three falls one after another, with boulders on the brinks and in the steps

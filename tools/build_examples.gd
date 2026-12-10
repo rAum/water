@@ -76,6 +76,7 @@ func _specs() -> Array:
 		"description": "Three falls one after another, with boulders on the brinks and in the steps\nbetween them: the water parts around every rock and lands on the next step.",
 		"rivers": [{
 			"name": "Stream", "style": "clear_mountain", "discharge": 2.6, "rocks": 14, "boulders": 0.6,
+			"fall_volume": 63,
 			"gardens": [[19.0, 56.0, 30, 0.4, 1.0]],
 			"points": _with_fall(_with_fall(_with_fall(_meander(2.0, 90.0, 4.0, 0.0, 2.2, 0.09, 0.7,
 				func(z: float) -> float: return 17.0 - 0.05 * z,
@@ -1024,6 +1025,7 @@ func _build(spec: Dictionary) -> void:
 		river.curve = c
 		river.widths = widths
 		river.discharge = rs.get("discharge", 1.5)
+		river.fall_volume = int(rs.get("fall_volume", 0))
 		river.style = load(ADDON + "styles/%s.tres" % rs["style"])
 		root.add_child(river)
 		rivers[rs["name"]] = river
