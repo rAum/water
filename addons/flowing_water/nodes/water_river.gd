@@ -924,7 +924,9 @@ func _build_chunk(row_s: PackedFloat32Array, first: int, last: int) -> void:
 			# meets the back: through a faded edge the eye would look in)
 			if (state[p] == 1 or kind == 1) and flow.has("whole"):
 				wet = maxf(wet, clear[p] * flow["whole"][i])
-			col[p] = Color(wet, 0.0, ft)
+			# (the skirt runs out under the pool's surface: it thins to nothing
+			# there instead of ending in the cut edge of its mesh)
+			col[p] = Color(0.0 if kind == 2 else wet, 0.0, ft)
 			# A sheet whose arc meets a rock (one standing in the pool under
 			# the fall) breaks on it: it ends there instead of skimming a
 			# finger above the rock's top, where its white would show as
@@ -1837,10 +1839,13 @@ func _plunge_reach(fall: Array) -> float:
 
 ## The fall whose foot lies just upstream of a pool row.
 func _fall_above(s: float) -> Array:
+	# (the nearest one: in a cascade the foot of the fall before it is
+	# upstream of the row as well)
+	var out := []
 	for f: Array in _falls:
-		if s >= f[1] and s < f[1] + 12.0:
-			return f
-	return []
+		if s >= f[1] and s < f[1] + 12.0 and (out.is_empty() or float(f[1]) > float(out[1])):
+			out = f
+	return out
 
 
 ## The waterfall section a row belongs to: on its arc, or within the few
