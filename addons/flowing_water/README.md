@@ -141,12 +141,18 @@ falls are built:
   moving.
 - **Bodies in the fall**: a `WaterInteractor` (a character) or a
   `WaterFloater` (a log held in the water) that stands in a falling sheet
-  parts it. The water it catches does not fall on: a gap with torn white
-  edges opens below it, spray bursts off it, and when it steps out the
-  gap travels down with the water and the fall closes from the top.
-  This is a small grid in the fall's own frame (across x time of flight,
-  `render/fall_hits.gd`); in that frame all water moves at one second
-  per second, so moving the gap down is just advancing a ring buffer.
+  parts it. The water it catches is not lost: some bursts off as spray
+  and the rest runs off the body's sides, so a gap opens below it with a
+  fuller, thicker, whiter rope of water down each side. The gap starts
+  as an arch (a body's top is round) and narrows as it falls, as the
+  water beside it spreads in. When it steps out, the
+  gap and the ropes travel down with the water and the fall closes from
+  the top. This is a small grid in the fall's own frame (across x time
+  of flight, `render/fall_hits.gd`) that holds how much water falls in
+  each column (flux), its sideways velocity and how torn it is. In that
+  frame all water moves down at one second per second, so moving it down
+  is just advancing a ring buffer; only the rows a body has disturbed
+  are stepped (their flux drifts sideways and is conserved).
   Anything can take part: join the `flowing_water_fall_blockers` group
   and return `[[bottom: Vector3, top_y: float, radius: float], ...]`
   from `fall_blocker_shapes()`.
