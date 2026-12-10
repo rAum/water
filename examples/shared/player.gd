@@ -35,6 +35,7 @@ const CAM_RADIUS := 0.25
 var _held: RigidBody3D
 var _since_floor := 1.0
 var _jump_pressed := 1.0
+var _stuck_for := 0.0
 
 
 func _ready() -> void:
@@ -64,7 +65,11 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_F and _held != null:
 		_held.linear_velocity = -_pivot.global_transform.basis.z * 7.0 + Vector3.UP * 2.0
 		_held = null
-	elif event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+	# Look with the captured mouse, or by dragging: some browsers (embedded
+	# views, iframes) refuse pointer lock, and without the drag the view
+	# could not be turned at all there.
+	elif event is InputEventMouseMotion and (Input.mouse_mode == Input.MOUSE_MODE_CAPTURED \
+			or event.button_mask & (MOUSE_BUTTON_MASK_LEFT | MOUSE_BUTTON_MASK_RIGHT)):
 		_yaw -= event.relative.x * 0.003
 		_pitch = clampf(_pitch - event.relative.y * 0.003, -1.2, 0.6)
 		rotation.y = _yaw
@@ -131,6 +136,7 @@ func _physics_process(delta: float) -> void:
 		_jump_pressed = 1.0
 		_since_floor = 1.0
 	move_and_slide()
+	_unstick(dir, delta)
 	# Shove whatever we walk into: a CharacterBody does not push rigid
 	# bodies on its own. The body is brought up to the speed we are trying
 	# to walk at (not the speed we are left with: the collision has just
@@ -166,6 +172,36 @@ func _physics_process(delta: float) -> void:
 			_held.angular_velocity *= 0.8
 			if target.distance_to(_held.global_position) > REACH * 1.6:
 				_held = null
+
+
+## Walking into the crease where a rock meets sloped ground can leave the
+## capsule overlapping the rock's hull; move_and_slide then reports only
+## the terrain and blocks every move, jumps included. When the player is
+## trying to move but has not for a moment and overlaps a static body,
+## lift it a little and push it away from that body until it is free.
+func _unstick(dir: Vector3, delta: float) -> void:
+	if dir == Vector3.ZERO or get_real_velocity().length() > 0.3:
+		_stuck_for = 0.0
+		return
+	_stuck_for += delta
+	if _stuck_for < 0.2:
+		return
+	var shape_node := get_node("Shape") as CollisionShape3D
+	var q := PhysicsShapeQueryParameters3D.new()
+	q.shape = shape_node.shape
+	q.transform = shape_node.global_transform
+	q.collision_mask = 1
+	q.exclude = [get_rid()]
+	# only inside a rock: pressing against a rock face is not being stuck
+	var push := Vector3.ZERO
+	for hit in get_world_3d().direct_space_state.intersect_shape(q, 8):
+		var body := hit.collider as Node3D
+		if body is StaticBody3D and body.name.begins_with("Rock"):
+			var away := global_position - body.global_position
+			away.y = 0.0
+			push += away.normalized() * 0.06 if away.length() > 0.01 else -dir * 0.06
+	if push != Vector3.ZERO:
+		global_position += push + Vector3.UP * 0.04
 
 
 ## The rigid body the camera is pointing at, within reach.
