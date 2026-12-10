@@ -7,7 +7,7 @@ included (not yet measured on a Deck). Pure GDScript and shaders: no
 GDExtension, nothing to compile.
 
 <p align="center">
-  <img src="docs/images/waterfall.jpg" alt="The demo scene: a stream pouring over a mossy rock ledge into a plunge pool" width="800">
+  <img src="docs/images/waterfall.jpg" alt="A cascade: a stream stepping down over two rock ledges into a foaming pool" width="800">
 </p>
 
 <p align="center">
@@ -44,7 +44,7 @@ GDExtension, nothing to compile.
   </tr>
   <tr>
     <td><img src="docs/images/clip_cascade.gif" alt="Wading up to a cascade: two falls one above the other, each landing in its own foaming pool" width="320"></td>
-    <td><img src="docs/images/cascade.jpg" alt="A cascade: a stream stepping down over two rock ledges between boulders" width="320"></td>
+    <td><img src="docs/images/cascade.jpg" alt="The cascade from the side: the lower fall pouring between boulders" width="320"></td>
   </tr>
   <tr>
     <td align="center">Cascades: every steep step of a river is a fall</td>

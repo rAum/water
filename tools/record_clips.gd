@@ -151,7 +151,8 @@ func _run() -> void:
 	await _wait(2.0)
 	match _clip:
 		"wade":
-			_place("Stream", 9.0, 0.3, 0.0, -0.3)
+			# (up the stream towards the fall)
+			_place("Stream", 50.0, 0.3, 180.0, -0.15)
 			await _wait(1.0)
 			_start("Wading: ripples, wake and the current's push")
 			_key(KEY_W, true)
@@ -160,7 +161,7 @@ func _run() -> void:
 		"shove":
 			# (looking down over the player's shoulder: the capsule would
 			# hide a log straight ahead)
-			_place("Outlet", 6.0, 0.0, 0.0, -0.7)
+			_place("Stream", 47.0, 0.0, 0.0, -0.5)
 			await _wait(0.5)
 			_log_ahead(2.6, true, 0.15)
 			await _wait(1.0)
@@ -219,7 +220,8 @@ func _run() -> void:
 				_caption.text = "Style: " + styles[k]
 			await _wait(0.75)
 		"flow":
-			_place("Stream", 26.0, 1.8, 200.0, -0.3)
+			# (the fall from below: it thickens with the flow)
+			_place("Stream", 46.0, -2.0, 195.0, -0.1)
 			await _wait(1.0)
 			_start("Flow: x1.0 - the river is re-baked live")
 			await _wait(1.2)
