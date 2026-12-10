@@ -69,6 +69,24 @@ func _specs() -> Array:
 		"camera": [Vector3(8.5, 7.9, 50.5), Vector3(-0.5, 7.6, 37.0)],
 	})
 
+	# 09 - a cascade: three falls in a row down a boulder-choked gully
+	out.append({
+		"name": "09_cascade", "dir": EX, "size": Vector2(64, 92), "seed": 113,
+		"title": "09 - A cascade",
+		"description": "Three falls one after another, with boulders on the brinks and in the steps\nbetween them: the water parts around every rock and lands on the next step.",
+		"rivers": [{
+			"name": "Stream", "style": "clear_mountain", "discharge": 2.6, "rocks": 14, "boulders": 0.6,
+			"gardens": [[19.0, 56.0, 30, 0.4, 1.0]],
+			"points": _with_fall(_with_fall(_with_fall(_meander(2.0, 90.0, 4.0, 0.0, 2.2, 0.09, 0.7,
+				func(z: float) -> float: return 17.0 - 0.05 * z,
+				func(z: float) -> float:
+					return 2.2 + 1.2 * smoothstep(18.0, 23.0, z) * (1.0 - smoothstep(52.0, 60.0, z))),
+				24.0, 1.7), 35.0, 2.6), 46.0, 1.4),
+		}],
+		"log_spawn": ["Stream", 3.0],
+		"camera": [Vector3(5.5, 10.6, 60.0), Vector3(0.0, 11.0, 40.0)],
+	})
+
 	# 04 - river -> pond -> river
 	var pond4 := {"name": "Pond", "center": Vector3(1.0, 4.0, 46.0), "radius": 11.0, "depth": 2.2,
 		"style": "clear_mountain", "rocks": 5}
