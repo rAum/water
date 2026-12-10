@@ -7,7 +7,7 @@ included (not yet measured on a Deck). Pure GDScript and shaders: no
 GDExtension, nothing to compile.
 
 <p align="center">
-  <img src="docs/images/waterfall.jpg" alt="A thick white waterfall pouring over a rock ledge into a foaming pool" width="800">
+  <img src="docs/images/waterfall.jpg" alt="A cascade: a stream stepping down over two rock ledges into a foaming pool" width="800">
 </p>
 <p align="center">
   See here how I use it in my game and check youtube video:
@@ -49,7 +49,7 @@ GDExtension, nothing to compile.
   </tr>
   <tr>
     <td><img src="docs/images/clip_cascade.gif" alt="Wading up to a cascade: two falls one above the other, each landing in its own foaming pool" width="320"></td>
-    <td><img src="docs/images/cascade.jpg" alt="A cascade: a stream stepping down over two rock ledges between boulders" width="320"></td>
+    <td><img src="docs/images/cascade.jpg" alt="The cascade from the side: the lower fall pouring between boulders" width="320"></td>
   </tr>
   <tr>
     <td align="center">Cascades: every steep step of a river is a fall</td>
@@ -58,9 +58,8 @@ GDExtension, nothing to compile.
 </table>
 
 Images and clips are recorded in the author's demo scenes, which are not part
-of this repository (see [License](#license)). The waterfall at the top has
-`fall_volume` on and `fall_reach` at 0.35; the cascade has `fall_volume` on;
-the other clips use the defaults.
+of this repository (see [License](#license)). The cascade (top image, last row)
+has `fall_volume` on; the other clips use the defaults.
 
 ## Waterfalls with volume
 
