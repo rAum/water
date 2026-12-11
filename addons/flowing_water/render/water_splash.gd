@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: 2026 Piotr Gródek and the Flowing Water contributors
 # SPDX-License-Identifier: Apache-2.0
 
-class_name WaterSplash
+class_name FlowingWaterSplash
 extends Node3D
 ## Splash particles for bodies hitting or running through the water: a
 ## crown of drops thrown up and out, and for a hard hit a few puffs of fine
@@ -120,9 +120,21 @@ func _process(delta: float) -> void:
 	if sun != null:
 		dir = sun.global_transform.basis.z.normalized()
 		col = sun.light_color * minf(sun.light_energy, 2.0)
+	# the hour's sky light (WaterManager.sky_light): without it drops and spray
+	# stay daytime white at night (as in WaterSprayFactory._update_light)
+	var sky: Color = mgr.sky_light if "sky_light" in mgr else Color(0.365, 0.38, 0.395)
+	var lit := Vector3(minf((sky.r + col.r * 0.34) * 1.08, 1.0), minf((sky.g + col.g * 0.34) * 1.08, 1.0),
+			minf((sky.b + col.b * 0.34) * 1.08, 1.0))
+	var dm := (_drops.draw_pass_1 as QuadMesh).material
+	if dm is ShaderMaterial:
+		(dm as ShaderMaterial).set_shader_parameter("light", lit)
 	var m := (_puffs.draw_pass_1 as QuadMesh).material as ShaderMaterial
 	m.set_shader_parameter("sun_dir", dir)
 	m.set_shader_parameter("sun_color", Vector3(col.r, col.g, col.b) * 0.75)
+	m.set_shader_parameter("sky_color", Vector3(sky.r, sky.g, sky.b))
+	var cloud: Texture2D = mgr.mist_texture if "mist_texture" in mgr else null
+	m.set_shader_parameter("cloud_tex", cloud)
+	m.set_shader_parameter("clouds", cloud != null)
 	if mgr.has_method("get_wind"):
 		var wind: Vector3 = mgr.get_wind(global_position)
 		(_puffs.process_material as ShaderMaterial).set_shader_parameter("wind", wind)

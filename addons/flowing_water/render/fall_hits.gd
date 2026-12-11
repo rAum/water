@@ -192,7 +192,8 @@ func upload() -> void:
 	if not _dirty:
 		return
 	_dirty = false
-	image.set_data(COLS, ROWS, false, Image.FORMAT_RGB8, _data)
+	# a new image each time: a render thread of its own may still be reading the last one
+	image = Image.create_from_data(COLS, ROWS, false, Image.FORMAT_RGB8, _data)
 	texture.update(image)
 
 
