@@ -6,14 +6,15 @@
 
 // One step of the player-centred ripple simulation (wave equation).
 // State textures are RGBA16F: r = height, g = previous height, b = foam
-// (0-1: white water churned up by bodies moving through the water).
+// (0-1: white water churned up by bodies moving through the water),
+// a = the most foam this water has held lately (sets how fast it drains).
 // The grid recentres on the player and the heights drift with the baked
 // current from the world water map, so wakes form V shapes and rings drift
 // downstream. Land (depth 0) is a hard wall; the outer cells absorb.
 
 layout(local_size_x = 8, local_size_y = 8, local_size_z = 1) in;
 
-layout(set = 0, binding = 0) uniform sampler2D prev_tex;     // rg = h, h_prev
+layout(set = 0, binding = 0) uniform sampler2D prev_tex;     // rgba as out_img
 layout(set = 0, binding = 1, rgba16f) restrict writeonly uniform image2D out_img;
 layout(set = 0, binding = 2) uniform sampler2D map_tex;      // world water map
 layout(set = 0, binding = 3, std430) restrict readonly buffer Inj {
@@ -60,7 +61,7 @@ void main() {
 	vec2 src = world - flow * pc.dt;
 	vec2 uv = (src - pc.origin_old) / pc.grid_size;
 	float e = 1.0 / float(pc.n);
-	vec3 hv = texture(prev_tex, uv).rgb;
+	vec4 hv = texture(prev_tex, uv);
 	float h = hv.r;
 	float hp = hv.g;
 	float hl = texture(prev_tex, uv - vec2(e, 0.0)).r;
@@ -93,14 +94,26 @@ void main() {
 	// the mean level of a wave equation) piled up into a trough that
 	// reached the bed around a wading player, and spread as sharp rings.
 	// Foam rides the current like the waves, spreads a little and breaks up
-	// over a couple of seconds; fast-moving water (high slope) keeps it alive
-	// a bit longer.
-	float fl = texture(prev_tex, uv - vec2(e, 0.0)).b;
-	float fr = texture(prev_tex, uv + vec2(e, 0.0)).b;
-	float fd = texture(prev_tex, uv - vec2(0.0, e)).b;
-	float fu = texture(prev_tex, uv + vec2(0.0, e)).b;
-	float foam = mix(hv.b, 0.25 * (fl + fr + fd + fu), 0.12);
-	foam *= exp(-pc.dt / 2.2);
+	// over a couple of seconds - from the inside out: the dense churn at the
+	// heart of a wake drains and pops fastest, the thin fringe of fine
+	// bubbles around it lingers. The decay follows the most foam the water
+	// has held lately (a), not the foam left now, so the heart really does
+	// clear before its rim (a rate from the foam left now never lets one
+	// spot overtake another). On still water nothing carries the foam off,
+	// so it fizzes out on the spot, sooner than in a running stream.
+	vec2 fl = texture(prev_tex, uv - vec2(e, 0.0)).ba;
+	vec2 fr = texture(prev_tex, uv + vec2(e, 0.0)).ba;
+	vec2 fd = texture(prev_tex, uv - vec2(0.0, e)).ba;
+	vec2 fu = texture(prev_tex, uv + vec2(0.0, e)).ba;
+	vec2 fp = mix(hv.ba, 0.25 * (fl + fr + fd + fu), 0.05);
+	float foam = fp.x;
+	float peak = fp.y * exp(-pc.dt / 3.0);
+	float churn = smoothstep(0.04, 0.14, peak);
+	float move = smoothstep(0.15, 0.8, length(flow));
+	foam *= exp(-pc.dt / mix(mix(2.2, 0.45, churn), mix(3.0, 1.3, churn), move));
+	// the last second before the simulation sleeps damps the waves out
+	// (damp drops); the foam fades with them instead of vanishing when it stops
+	foam *= pc.damp < 0.95 ? pc.damp : 1.0;
 	for (int i = 0; i < pc.inj_count; i++) {
 		vec4 a = inj[2 * i];
 		vec4 b = inj[2 * i + 1];
@@ -116,5 +129,6 @@ void main() {
 	// ripples, not breakers: a few centimetres at most
 	hn = clamp(hn, -0.12, 0.12);
 	foam = clamp(foam, 0.0, 1.0) * smoothstep(0.0, 0.06, border);
-	imageStore(out_img, id, vec4(hn, h, foam, 0.0));
+	peak = max(peak, foam);
+	imageStore(out_img, id, vec4(hn, h, foam, peak));
 }

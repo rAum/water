@@ -559,9 +559,10 @@ void fragment() {
 	// a pond's shore and drifting inflow foam, a river running into still water)
 	bool can_foam = mask > 0.03 || v_plunge > 0.001
 		|| (lake && (baked_depth < 0.3 || speed > 0.03))
-		|| (fade_out_len_m > 0.001 && v_metric.y > fade_out_start_m - 7.0)
-		|| rip_foam > 0.02;
-	bub_w *= float(can_foam);
+		|| (fade_out_len_m > 0.001 && v_metric.y > fade_out_start_m - 7.0);
+	// a wake's bubbles fade out with it: switched off in one step they took
+	// the last of the wake with them in a single frame
+	bub_w *= max(float(can_foam), smoothstep(0.0, 0.02, rip_foam));
 	// fast water: the foam is torn into streaks and blurred by its own
 	// speed, single bubbles do not read - leave it to the streaky lace
 	bub_w *= 1.0 - smoothstep(1.2, 3.0, speed);
@@ -642,10 +643,22 @@ void fragment() {
 	// into lace as the simulation thins it out.
 	// It is never a solid sheet: a wake is a few torn streaks and a fizz of
 	// bubbles, mostly see-through, that closes up only right at the body.
-	if (rip_foam > 0.005) {
-		float wake_cover = clamp(pow(rip_foam, 1.4) * 0.9, 0.0, 0.6);
-		float wake_lace = clamp((pattern - 0.5) * 2.4 + 0.5, 0.0, 1.0);
-		foam = max(foam, FOAM_COVER(wake_lace, wake_cover) * smoothstep(0.02, 0.08, baked_depth));
+	// As the simulation thins it the wake fades and shrinks together: the
+	// lace's whitest knots pass the threshold at any coverage, so the
+	// coverage alone left a full-strength patch that sat on still water
+	// (nothing carries it away there) and then vanished at once.
+	// (a walking wake leaves 0.05-0.4 behind the body, its fringe less)
+	if (rip_foam > 0.002) {
+		float wake_n = clamp(rip_foam * 5.0, 0.0, 1.0);
+		float wake_cover = sqrt(wake_n) * 0.6;
+		float wake_lace = clamp((pattern - 0.5) * 2.4 + 0.5, 0.0, 1.0) * mix(0.82, 1.0, smoothstep(0.15, 0.6, wake_n));
+		float wake_fade = smoothstep(0.0, 0.2, wake_n);
+		// a thinning wake dissolves softly: a crisp threshold sweeping through
+		// the lace flickers knot by knot
+		float keep_soft = foam_soft;
+		foam_soft = mix(max(foam_soft, 0.14), foam_soft, smoothstep(0.15, 0.6, wake_n));
+		foam = max(foam, FOAM_COVER(wake_lace, wake_cover) * wake_fade * smoothstep(0.02, 0.08, baked_depth));
+		foam_soft = keep_soft;
 		cover = max(cover, wake_cover * 0.7);
 		aer = max(aer, rip_foam * 0.6);
 	}
