@@ -205,7 +205,7 @@ static func _make_draw_mesh(kind: float) -> QuadMesh:
 	return quad
 
 
-## The mist shader is unlit: hand it the sun's direction and colour.
+## Spray and mist are unlit: hand them the sun's direction and colour and the sky's light.
 func _update_light(mgr: Node) -> void:
 	var sun: DirectionalLight3D = mgr._find_sun(0.4) if mgr != null and mgr.has_method("_find_sun") else null
 	var dir := Vector3(0.3, 0.8, 0.2)
@@ -213,12 +213,24 @@ func _update_light(mgr: Node) -> void:
 	if sun != null:
 		dir = sun.global_transform.basis.z.normalized()
 		col = sun.light_color * minf(sun.light_energy, 2.0)
+	var sky: Color = mgr.sky_light if mgr != null and "sky_light" in mgr else Color(0.365, 0.38, 0.395)
+	# drops have no side to the sun: one light for all of them, about white on a clear day
+	var lit := Color(minf((sky.r + col.r * 0.34) * 1.08, 1.0), minf((sky.g + col.g * 0.34) * 1.08, 1.0),
+			minf((sky.b + col.b * 0.34) * 1.08, 1.0))
+	if _fall != null:
+		((_fall.draw_pass_1 as QuadMesh).material as ShaderMaterial).set_shader_parameter("light", Vector3(lit.r, lit.g, lit.b))
+	if _spray != null:
+		((_spray.draw_pass_1 as QuadMesh).material as StandardMaterial3D).albedo_color = lit.linear_to_srgb()
+	var cloud: Texture2D = mgr.mist_texture if mgr != null and "mist_texture" in mgr else null
 	for em: GPUParticles3D in [_mist, _impact]:
 		if em == null or not ((em.draw_pass_1 as QuadMesh).material is ShaderMaterial):
 			continue
 		var m := (em.draw_pass_1 as QuadMesh).material as ShaderMaterial
+		m.set_shader_parameter("cloud_tex", cloud)
+		m.set_shader_parameter("clouds", cloud != null)
 		m.set_shader_parameter("sun_dir", dir)
 		m.set_shader_parameter("sun_color", Vector3(col.r, col.g, col.b) * 0.75)
+		m.set_shader_parameter("sky_color", Vector3(sky.r, sky.g, sky.b))
 
 
 func _process(delta: float) -> void:

@@ -93,7 +93,7 @@ const MAP_REBUILD_DISTANCE := 6.0
 ## a millisecond of CPU; a full rebuild takes a handful of frames).
 const MAP_TEXELS_PER_FRAME := 2500
 
-var quality: Quality = Quality.HIGH:
+var quality := Quality.HIGH:
 	set(v):
 		if quality == v:
 			return
@@ -202,7 +202,7 @@ var _bodies: Array[Node3D] = []
 var _rain: WaterRain
 var _junctions: Array[Node3D] = []
 var _ripples: RippleSim
-var _splash: WaterSplash
+var _splash: FlowingWaterSplash
 var _player_pos := Vector3.ZERO
 var _has_focus_pos := false
 
@@ -749,9 +749,9 @@ func add_splash(pos: Vector3, vel: Vector3, strength: float, radius: float = 0.3
 	if Engine.is_editor_hint():
 		return
 	if _splash == null:
-		if not WaterSplash.is_supported():
+		if not FlowingWaterSplash.is_supported():
 			return
-		_splash = WaterSplash.new()
+		_splash = FlowingWaterSplash.new()
 		_splash.name = "Splash"
 		add_child(_splash)
 	_splash.splash(pos, vel, strength, radius, spray_amount())
@@ -1095,6 +1095,13 @@ var underwater_vignette := 0.22
 ## The sun for underwater caustics and light shafts. Leave empty to use the
 ## first visible DirectionalLight3D in the scene.
 var sun_light: DirectionalLight3D
+## The sky's light on spray and mist (linear). They are drawn unlit, so a level with a time
+## of day sets this with its sky: the default is a clear day, far too bright for a night.
+var sky_light := Color(0.365, 0.38, 0.395)
+## Tileable cloud noise for the falls' mist, a different one in each channel (RGBA). It
+## churns inside every sprite, so no sprite shows a shape of its own. Null: the addon's
+## own soft sprite.
+var mist_texture: Texture2D
 
 ## The camera counts as "in the water" from this far above the surface, so
 ## the waterline can cross the screen before the eye itself goes under.
@@ -1163,7 +1170,10 @@ func _update_underwater(delta: float) -> void:
 		_underwater_effect = UnderwaterEffect.new()
 		_underwater_effect.set_noise_texture(noise_texture)
 	if cam.compositor == null:
-		cam.compositor = Compositor.new()
+		# a camera's compositor hides the WorldEnvironment's: share the scene's own when it
+		# has one (a node in the "world_compositor" group), so its effects keep running
+		var shared: Node = cam.get_tree().get_first_node_in_group(&"world_compositor")
+		cam.compositor = shared.get("compositor") if shared and shared.get("compositor") else Compositor.new()
 	if not cam.compositor.compositor_effects.has(_underwater_effect):
 		var fx := cam.compositor.compositor_effects
 		fx.append(_underwater_effect)

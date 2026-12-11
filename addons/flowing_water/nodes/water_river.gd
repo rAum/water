@@ -85,6 +85,13 @@ const FILL_REACH := 4.0
 	set(v):
 		fall_thickness = v
 		_fall_look_changed()
+## Falls lower than this (m) are drawn without a volume: on the low ledges of a
+## cascade the thick body shows as a pale line along the brink. (Not together
+## with "Pool behind", which shapes every fall of the river.)
+@export_range(0.0, 10.0, 0.1) var fall_volume_min_drop := 0.0:
+	set(v):
+		fall_volume_min_drop = maxf(v, 0.0)
+		_fall_look_changed()
 ## How far the falls are thrown from the cliff: 1 = an arc that lands on the
 ## foot of the curve, 0 = straight down the rock face (and over its ledges).
 ## Below 1 the pool fills the ground the fall no longer covers. The handle on
@@ -663,6 +670,8 @@ func _build_chunk(row_s: PackedFloat32Array, first: int, last: int) -> void:
 	clear.fill(1.0)
 	var row_air := PackedByteArray()
 	row_air.resize(rows)
+	var row_plain := PackedByteArray() # rows of a fall too low for a volume
+	row_plain.resize(rows)
 	var state := PackedByteArray()     # per vertex: 1 = in the air, 2 = landed
 	state.resize(ax * rows)
 	var v0 := _brink_speed()
@@ -732,6 +741,9 @@ func _build_chunk(row_s: PackedFloat32Array, first: int, last: int) -> void:
 		var vol_fall := fall if shaped else []
 		if shaped and fall.is_empty():
 			vol_fall = _fall_above(s + (0.002 if behind else 0.0))
+		if not vol_fall.is_empty() and _plain_fall(vol_fall):
+			row_plain[r] = 1
+			vol_fall = []
 		var flow: Dictionary = _fall_flow(vol_fall) if not vol_fall.is_empty() else {}
 		if not flow.is_empty():
 			if fall.is_empty():
@@ -960,7 +972,7 @@ func _build_chunk(row_s: PackedFloat32Array, first: int, last: int) -> void:
 			if (r > 0 and state[q - ax] == 1) or (i > 0 and state[q - 1] == 1) \
 					or (i < ax - 1 and state[q + 1] == 1):
 				# (no foot under a column that carries no water)
-				if fall_volume != 0 and r > 0 and state[q - ax] == 1 and col[q - ax].r < 0.3:
+				if fall_volume != 0 and row_plain[r] == 0 and r > 0 and state[q - ax] == 1 and col[q - ax].r < 0.3:
 					continue
 				col[q].b = 1.0
 				# where the sheet hits the pool: spray and mist rise here
@@ -1013,7 +1025,7 @@ func _build_chunk(row_s: PackedFloat32Array, first: int, last: int) -> void:
 				var src := r * ax + i
 				# (never exactly in the upper surface: the two would fight
 				# for the same depth and tear a crack along the brink)
-				if fall_volume != 0 and state[src] == 2 and col[src].b > 0.999 and r > 0:
+				if fall_volume != 0 and row_plain[r] == 0 and state[src] == 2 and col[src].b > 0.999 and r > 0:
 					# the back of a thick body lands too, as far behind its
 					# front as it is thick, and runs on down: into the pool behind
 					# it, or to the bed when there is none
@@ -1024,7 +1036,7 @@ func _build_chunk(row_s: PackedFloat32Array, first: int, last: int) -> void:
 				else:
 					# (the back of a thick body starts at the surface itself: from
 					# beside the fall a step there is a slit to the rock behind)
-					var step := 0.002 if fall_volume != 0 and state[src] == 0 else 0.02
+					var step := 0.002 if fall_volume != 0 and row_plain[r] == 0 and state[src] == 0 else 0.02
 					pos.append(pos[src] - nrm[src] * maxf(thick[src], step) + fills[src])
 					nrm.append(-nrm[src])
 				tan.append_array([tan[src * 4], tan[src * 4 + 1], tan[src * 4 + 2], tan[src * 4 + 3]])
@@ -1036,7 +1048,7 @@ func _build_chunk(row_s: PackedFloat32Array, first: int, last: int) -> void:
 				volume.append_array([volume[src * 4], volume[src * 4 + 1], volume[src * 4 + 2], volume[src * 4 + 3]])
 				# alpha 0 marks the lower surface
 				var there := col[src].r
-				if fall_volume != 0 and state[src] == 1:
+				if fall_volume != 0 and row_plain[r] == 0 and state[src] == 1:
 					# (the side of a thick body is there as far out as it has
 					# any thickness, even where little water still flows)
 					there = maxf(there, clear[src] * smoothstep(0.02, 0.1, thick[src]))
@@ -1046,7 +1058,7 @@ func _build_chunk(row_s: PackedFloat32Array, first: int, last: int) -> void:
 		# back lies no further out and no lower than the next one's.
 		if fall_volume != 0:
 			for br in range(back_rows.size() - 2, -1, -1):
-				if back_rows[br + 1] != back_rows[br] + 1:
+				if back_rows[br + 1] != back_rows[br] + 1 or row_plain[back_rows[br]] == 1:
 					continue
 				for i in ax:
 					var src := back_rows[br] * ax + i
@@ -1587,6 +1599,11 @@ const PATH_ROCK_REACH := 0.8
 ## The pool takes its flow from the bake this far past the foot.
 const POOL_START := 0.5
 
+## Whether a fall is too low for a volume and keeps its thin sheet.
+func _plain_fall(fall: Array) -> bool:
+	return not _pool_behind() and float(fall[2]) - float(fall[3]) < fall_volume_min_drop
+
+
 ## Whether the pool is a surface of its own that runs on behind the falls.
 func _pool_behind() -> bool:
 	return bool(fall_volume & FallVolume.POOL) or fall_reach < 0.999
@@ -1835,7 +1852,7 @@ func _move_fall_points(pts: PackedVector3Array) -> PackedVector3Array:
 ## Strength of the impact, 1 for half a cubic metre per second and metre
 ## falling 4 m (same formula in water_surface_body.gdshaderinc).
 func _impact_scale(fall: Array) -> float:
-	if not (fall_volume & FallVolume.IMPACT):
+	if not (fall_volume & FallVolume.IMPACT) or _plain_fall(fall):
 		return 1.0
 	var drop: float = float(fall[2]) - float(fall[3])
 	return clampf(pow(float(_fall_flow(fall)["mean"]) * drop / 2.0, 0.35), 0.4, 3.0)
@@ -2716,7 +2733,7 @@ func _fall_row(world_pos: Vector3, local: Vector3, fi: int, s: float, along: flo
 	var drop := y_lip - y_foot
 	var row := Vector2(s, NAN)
 	var pool := Vector2(_pool_row(f), NAN)
-	if along > -3.0 and (fall_volume != 0 or _pool_behind()):
+	if along > -3.0 and (fall_volume != 0 or _pool_behind()) and not _plain_fall(f):
 		var in_sheet := _shaped_row(local, f, pool)
 		if in_sheet.x >= 0.0:
 			return in_sheet
