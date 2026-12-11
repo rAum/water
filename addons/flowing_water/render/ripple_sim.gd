@@ -28,6 +28,11 @@ const MAX_INJECTIONS := 64
 const WAKE_RATE := 0.16
 ## Foam churned up per second at full speed through the water.
 const WAKE_FOAM_RATE := 0.55
+## A splash's white water (a body dropping in, a jump landing) wells up from
+## where it hit and spreads out over this many seconds - the drain from the
+## inside out played backwards, but quick; poured in all at once it appeared
+## as a finished patch in a single frame.
+const FOAM_GROW_TIME := 0.15
 
 var focus_position := Vector3.ZERO
 
@@ -56,6 +61,8 @@ var _mats: Array[ShaderMaterial] = []
 var _accum := 0.0
 var _awake_time := 0.0
 var _pending_inj: Array[Vector4] = []   # pairs: (x, z, radius, strength), (foam, kernel, 0, 0)
+var _bursts: Array[Vector4] = []        # pairs: (x, z, radius, foam), (age, 0, 0, 0)
+var _burst_clock := 0.0                 # time not yet handed to the bursts
 var _active := false
 var _clear_next := false
 
@@ -86,7 +93,34 @@ func configure(grid: int, steps: int) -> void:
 
 
 func add_ripple(pos: Vector3, strength: float, radius: float = 0.4, foam: float = 0.0) -> void:
-	_inject(pos.x, pos.z, radius, strength, foam, 0.0)
+	_inject(pos.x, pos.z, radius, strength, 0.0, 0.0)
+	if foam > 0.0 and _n > 0 and _supported:
+		_bursts.append(Vector4(pos.x, pos.z, radius, foam))
+		_bursts.append(Vector4.ZERO)
+		_awake_time = SLEEP_AFTER
+
+
+## Feeds the growing foam patches the time since the last step: each pours in
+## the share of its foam due in that span over a disc that widens from a
+## quarter of its radius to all of it, eased in, so the white shows first and
+## thickest where it hit and creeps outwards.
+func _feed_bursts() -> void:
+	var span := _burst_clock
+	_burst_clock = 0.0
+	var i := 0
+	while i < _bursts.size():
+		var b := _bursts[i]
+		var t0: float = _bursts[i + 1].x / FOAM_GROW_TIME
+		var t1 := minf(t0 + span / FOAM_GROW_TIME, 1.0)
+		var share := smoothstep(0.0, 1.0, t1) - smoothstep(0.0, 1.0, t0)
+		var r := b.z * lerpf(0.25, 1.0, smoothstep(0.0, 1.0, 0.5 * (t0 + t1)))
+		_inject(b.x, b.y, r, 0.0, b.w * share, 0.0)
+		if t1 >= 1.0:
+			_bursts.remove_at(i)
+			_bursts.remove_at(i)
+		else:
+			_bursts[i + 1] = Vector4(t1 * FOAM_GROW_TIME, 0.0, 0.0, 0.0)
+			i += 2
 
 
 ## A body moving through the water (rel_vel: its velocity relative to the
@@ -147,8 +181,10 @@ func _process(delta: float) -> void:
 		steps += 1
 	if _accum >= FIXED_DT:
 		_accum = fmod(_accum, FIXED_DT)
+	_burst_clock += minf(delta, 0.1)
 	if steps == 0:
 		return
+	_feed_bursts()
 	var texel := GRID_WORLD_SIZE / float(_n)
 	var new_origin := Vector2(
 		snappedf(focus_position.x - GRID_WORLD_SIZE * 0.5, texel),

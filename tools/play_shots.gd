@@ -9,6 +9,8 @@ extends Node
 ## Run: godot --path . res://tools/play_shots.tscn --resolution 1280x800 -- \
 ##        shot=name:River:s:side:yaw_deg:pitch[:walk_s] [frames=3] [gap=0.25] [rain=0..1] [quality=N]
 ##        [stop=1] (let go of W before capturing: watch a wake die away)
+##        [jump=S] (wait 4 s for the drop-in foam to clear, jump in place,
+##        start capturing S seconds after take-off)
 ## yaw_deg is relative to downstream (0 = looking downstream, 180 = upstream);
 ## shot=name:x,y,z:-:-:yaw_deg:pitch places the player at a world position.
 ## walk_s > 0 holds W for that many seconds before capturing.
@@ -23,6 +25,7 @@ func _ready() -> void:
 	var frames := 3
 	var gap := 0.25
 	var stop := false
+	var jump := -1.0
 	var mgr := get_tree().root.get_node("WaterManager")
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("scene="):
@@ -38,13 +41,15 @@ func _ready() -> void:
 			mgr.rain_ripples = mgr.rain_intensity
 		elif a.begins_with("debug="):
 			_debug = int(a.substr(6))
+		elif a.begins_with("jump="):
+			jump = float(a.substr(5))
 		elif a.begins_with("stop="):
 			stop = a.substr(5) == "1"
 		elif a.begins_with("quality="):
 			mgr.quality = int(a.substr(8))
 	_demo = load(scene_path).instantiate()
 	add_child(_demo)
-	_run.call_deferred(shots, frames, gap, stop)
+	_run.call_deferred(shots, frames, gap, stop, jump)
 
 
 func _key(code: Key, down: bool) -> void:
@@ -55,7 +60,7 @@ func _key(code: Key, down: bool) -> void:
 	Input.parse_input_event(ev)
 
 
-func _run(shots: Array, frames: int, gap: float, stop: bool) -> void:
+func _run(shots: Array, frames: int, gap: float, stop: bool, jump: float) -> void:
 	for i in 60:
 		await get_tree().process_frame
 	var ui := _demo.get_node_or_null("UI")
@@ -98,6 +103,12 @@ func _run(shots: Array, frames: int, gap: float, stop: bool) -> void:
 			await get_tree().create_timer(walk).timeout
 			if stop:
 				_key(KEY_W, false)
+		if jump >= 0.0:
+			await get_tree().create_timer(4.0).timeout
+			_key(KEY_SPACE, true)
+			await get_tree().process_frame
+			_key(KEY_SPACE, false)
+			await get_tree().create_timer(jump).timeout
 		for k in frames:
 			var img := get_viewport().get_texture().get_image()
 			var path := "res://tools/shots/%s_%d.png" % [parts[0], k]
