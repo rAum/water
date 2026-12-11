@@ -10,6 +10,7 @@ render_mode unshaded, blend_mix, cull_disabled, depth_draw_never, shadows_disabl
 
 #include "water_compat.gdshaderinc"
 
+uniform vec3 light = vec3(1.0);      // sun and sky on the drops (set by WaterSprayFactory)
 uniform sampler2D depth_tex : hint_depth_texture, filter_nearest, repeat_disable;
 
 varying float v_seed;
@@ -33,6 +34,6 @@ void fragment() {
 	float gap = -vp.z / vp.w + VERTEX.z;
 	a *= smoothstep(0.0, 0.1, gap);
 	// (red is the drop's opacity, not a colour: see water_spray.gdshader)
-	ALBEDO = LINEAR_TO_OUT(vec3(0.93, COLOR.gb));
+	ALBEDO = LINEAR_TO_OUT(vec3(0.93, COLOR.gb) * light);
 	ALPHA = clamp(a * COLOR.a, 0.0, 1.0);
 }

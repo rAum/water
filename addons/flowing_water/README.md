@@ -97,7 +97,10 @@ falls are built:
   `fall_thickness` scales the thickness. *Pool behind* carries the pool's
   surface on behind the fall, back to the rock. `fall_fill` lets heavy water
   fill the void between the fall and the rock, from the lip down to the
-  pool; light falls hang free and caves stay open. No re-bake needed.
+  pool; light falls hang free and caves stay open. `fall_volume_min_drop`
+  keeps falls lower than that many metres as thin sheets (on the low ledges
+  of a cascade the thick body shows as a pale line along the brink); not
+  together with *Pool behind*. No re-bake needed.
 - **Distance from the cliff**: `fall_reach` on the river, or the handle on
   the orange line below each fall. 1 lands on the foot of the curve (the
   full arc), 0 runs straight down the rock face and over its ledges. One
@@ -478,6 +481,11 @@ Settings:
 | WaterManager | `underwater_vignette` | Corner darkening, 0 = off |
 | WaterManager | `sun_light` | The DirectionalLight3D for caustics and shafts (default: the first visible one) |
 
+The effect goes on the camera's compositor. A camera without one gets the
+compositor of the first node in the `world_compositor` group (a
+WorldEnvironment, say, whose compositor effects would otherwise stop
+running behind the camera's), or a new one when there is none.
+
 `WaterManager.is_camera_underwater()` tells gameplay code when the eye is
 under the surface **as drawn**: the CPU reproduces the vertex shader's
 standing waves and wind swell exactly (`drawn_height()`), because every
@@ -686,6 +694,16 @@ following the camera; above `map_max_size` (2048) the texel grows.
 Earlier versions only had a 32 m camera-following map with a hard edge:
 beyond 16 m the bed rendered dry and bright, and a square of it turned
 dark at once whenever the map caught up.
+
+## Spray and mist at night
+
+Spray, mist, splashes and falling drops are drawn unlit (they are many
+layers deep near a fall), so they take their light from the sun and from
+`WaterManager.sky_light`: the sky's light, linear, a clear day by default.
+A game with a time of day sets it with its sky, or the spray stays daytime
+white at night. `WaterManager.mist_texture` (optional) is a tileable cloud
+noise, a different one in each RGBA channel, that churns inside every mist
+and splash sprite in place of the addon's soft round sprite.
 
 ## Connecting to wind, fog and the larger water system
 

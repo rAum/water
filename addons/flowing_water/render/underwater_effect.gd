@@ -142,10 +142,13 @@ func _init_compute() -> void:
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_PREDELETE and _rd != null:
-		for rid in [_pipeline, _shader, _copy_pipeline, _copy_shader, _sampler,
-				_nearest_sampler, _noise_sampler, _ubo, _scratch]:
-			if rid.is_valid():
-				_rd.free_rid(rid)
+		var rd := _rd
+		var rids: Array[RID] = [_pipeline, _shader, _copy_pipeline, _copy_shader, _sampler,
+				_nearest_sampler, _noise_sampler, _ubo, _scratch]
+		RenderingServer.call_on_render_thread(func() -> void:
+			for rid in rids:
+				if rid.is_valid():
+					rd.free_rid(rid))
 
 
 ## A texture the size of the colour buffer, for the lens to read from.

@@ -1,7 +1,8 @@
 // SPDX-FileCopyrightText: 2026 Piotr Gródek and the Flowing Water contributors
 // SPDX-License-Identifier: Apache-2.0
 
-// Mist and impact spray: soft puffs of fine drops. They are big and stacked
+// Mist and impact spray: soft puffs of fine drops (with cloud_tex set, cloud
+// noise churns inside each instead of the round puff). They are big and stacked
 // many deep near a fall, so every pixel must be cheap: no engine lighting
 // (no shadow lookups per sprite layer), only a lit colour from the sun's
 // direction and colour (set by WaterSprayFactory) - drops scatter light
@@ -14,6 +15,10 @@ render_mode unshaded, blend_mix, cull_disabled, depth_draw_never, shadows_disabl
 #include "water_compat.gdshaderinc"
 
 uniform sampler2D puff_tex : source_color, filter_linear_mipmap;
+uniform sampler2D cloud_tex : filter_linear_mipmap, repeat_enable;
+uniform bool clouds = false;         // cloud_tex is set (WaterManager.mist_texture)
+uniform float cloud_tile = 0.3;      // noise repeats across one sprite
+uniform float churn = 0.035;         // how fast it moves inside the sprite (UV/s)
 uniform sampler2D depth_tex : hint_depth_texture, filter_nearest, repeat_disable;
 uniform vec3 sun_dir = vec3(0.3, 0.8, 0.2);      // towards the sun (world)
 uniform vec3 sun_color = vec3(1.0, 0.97, 0.9);   // colour x energy
@@ -25,8 +30,10 @@ uniform float near_fade_start = 0.6;
 uniform float near_fade_end = 3.0;
 
 varying vec3 v_light;
+varying flat float v_seed;
 
 void vertex() {
+	v_seed = INSTANCE_CUSTOM.x;
 	// camera-facing quad that keeps the particle's scale
 	mat4 m = mat4(normalize(INV_VIEW_MATRIX[0]), normalize(INV_VIEW_MATRIX[1]),
 		normalize(INV_VIEW_MATRIX[2]), MODEL_MATRIX[3]);
@@ -47,7 +54,20 @@ void vertex() {
 }
 
 void fragment() {
-	float a = texture(puff_tex, UV).a * COLOR.a;
+	vec2 c = UV - 0.5;
+	float a = COLOR.a;
+	if (clouds) {
+		// two layers drift against each other: it churns, it never scrolls
+		vec2 uv = c * cloud_tile + vec2(v_seed * 3.7, v_seed * 9.1);
+		float t = TIME * churn;
+		vec4 n1 = texture(cloud_tex, uv + vec2(t, t * 0.4));
+		vec4 n2 = texture(cloud_tex, uv * 1.7 + vec2(0.31 - t, t * 0.7));
+		float m = (n1.r + n1.b) * 0.3 + (n2.g + n2.a) * 0.2;
+		float edge = 1.0 - smoothstep(0.1, 1.0, length(c) * 2.0);
+		a *= edge * smoothstep(0.34, 0.68, m) * 1.6;
+	} else {
+		a *= texture(puff_tex, UV).a;
+	}
 	float dist = length(VERTEX);
 	a *= smoothstep(near_fade_start, near_fade_end, dist);
 	if (a < 0.002) {
