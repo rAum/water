@@ -8,11 +8,13 @@ extends Node
 ## and jumps between frames show up side by side.
 ## Run: godot --path . res://tools/play_shots.tscn --resolution 1280x800 -- \
 ##        shot=name:River:s:side:yaw_deg:pitch[:walk_s] [frames=3] [gap=0.25] [rain=0..1] [quality=N]
+##        [stop=1] (let go of W before capturing: watch a wake die away)
 ## yaw_deg is relative to downstream (0 = looking downstream, 180 = upstream);
 ## shot=name:x,y,z:-:-:yaw_deg:pitch places the player at a world position.
 ## walk_s > 0 holds W for that many seconds before capturing.
 
 var _demo: Node
+var _debug := -1
 
 
 func _ready() -> void:
@@ -20,6 +22,7 @@ func _ready() -> void:
 	var shots: Array = []
 	var frames := 3
 	var gap := 0.25
+	var stop := false
 	var mgr := get_tree().root.get_node("WaterManager")
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("scene="):
@@ -33,11 +36,15 @@ func _ready() -> void:
 		elif a.begins_with("rain="):
 			mgr.rain_intensity = float(a.substr(5))
 			mgr.rain_ripples = mgr.rain_intensity
+		elif a.begins_with("debug="):
+			_debug = int(a.substr(6))
+		elif a.begins_with("stop="):
+			stop = a.substr(5) == "1"
 		elif a.begins_with("quality="):
 			mgr.quality = int(a.substr(8))
 	_demo = load(scene_path).instantiate()
 	add_child(_demo)
-	_run.call_deferred(shots, frames, gap)
+	_run.call_deferred(shots, frames, gap, stop)
 
 
 func _key(code: Key, down: bool) -> void:
@@ -48,7 +55,7 @@ func _key(code: Key, down: bool) -> void:
 	Input.parse_input_event(ev)
 
 
-func _run(shots: Array, frames: int, gap: float) -> void:
+func _run(shots: Array, frames: int, gap: float, stop: bool) -> void:
 	for i in 60:
 		await get_tree().process_frame
 	var ui := _demo.get_node_or_null("UI")
@@ -57,6 +64,10 @@ func _run(shots: Array, frames: int, gap: float) -> void:
 			if c is WaterRainWeather:
 				c.snap()
 	var p := _demo.get_node("Player") as CharacterBody3D
+	if _debug >= 0:
+		for b in _demo.find_children("*", "Node3D", true, false):
+			if "debug_view" in b:
+				b.debug_view = _debug
 	var pivot := p.get_node("CameraPivot") as Node3D
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path("res://tools/shots"))
 	for s: String in shots:
@@ -85,6 +96,8 @@ func _run(shots: Array, frames: int, gap: float) -> void:
 		if walk > 0.0:
 			_key(KEY_W, true)
 			await get_tree().create_timer(walk).timeout
+			if stop:
+				_key(KEY_W, false)
 		for k in frames:
 			var img := get_viewport().get_texture().get_image()
 			var path := "res://tools/shots/%s_%d.png" % [parts[0], k]

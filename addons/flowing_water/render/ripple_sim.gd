@@ -324,7 +324,8 @@ func _init_compat() -> void:
 		vp.size = Vector2i(_n, _n)
 		vp.use_hdr_2d = true
 		vp.disable_3d = true
-		vp.transparent_bg = false
+		# alpha carries state (the recent peak foam), not coverage
+		vp.transparent_bg = true
 		vp.render_target_clear_mode = SubViewport.CLEAR_MODE_NEVER
 		vp.render_target_update_mode = SubViewport.UPDATE_DISABLED
 		var rect := ColorRect.new()
