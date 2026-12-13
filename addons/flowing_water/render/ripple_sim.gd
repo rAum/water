@@ -41,16 +41,29 @@ var _steps_per_frame := 1
 var _supported := true
 var _warned := false
 
-var _rd: RenderingDevice
-var _shader: RID
-var _pipeline: RID
-var _tex: Array[RID] = []
-var _sampler: RID
-var _inj_buffer: RID
-var _current := 0
+## What the render thread owns. With a render thread of its own
+## (rendering/driver/threads/thread_model = 2) the functions handed to
+## call_on_render_thread run while the main thread carries on, so they are
+## static and get this object and plain values as arguments: they never read
+## the node. The main thread makes one per configure(), drops it in
+## _release() and in between reads only `tex` and `output_tex` (both final
+## once the init has reported back) and `current`.
+class Gpu extends RefCounted:
+	var rd: RenderingDevice
+	var shader: RID
+	var pipeline: RID
+	var tex: Array[RID] = []
+	var sampler: RID
+	var inj_buffer: RID
+	var current := 0
+	var n := 0
+	var output_tex: Texture2DRD
+	var ready := false
+
+var _gpu: Gpu
+var _current := 0                       # Compatibility path only
 var _origin := Vector2.ZERO
-var _initialized_rd := false
-var _output_tex: Texture2DRD
+var _initialized_rd := false            # main thread only: set by _on_rd_init
 
 ## Compatibility path: the ping-pong viewports and their step materials.
 const COMPAT_MAX_INJECTIONS := 32
@@ -89,7 +102,19 @@ func configure(grid: int, steps: int) -> void:
 			return
 		_init_compat()
 		return
-	RenderingServer.call_on_render_thread(_init_rd)
+	_gpu = Gpu.new()
+	RenderingServer.call_on_render_thread(RippleSim._init_rd.bind(_gpu, _n, _on_rd_init))
+
+
+## The render thread's answer to configure(), back on the main thread.
+func _on_rd_init(gpu: Gpu, ok: bool) -> void:
+	if gpu != _gpu:
+		return  # released or configured again meanwhile
+	if not ok:
+		_supported = false
+		return
+	_initialized_rd = true
+	RenderingServer.global_shader_parameter_set("flowing_water_ripple", gpu.output_tex)
 
 
 func add_ripple(pos: Vector3, strength: float, radius: float = 0.4, foam: float = 0.0) -> void:
@@ -199,8 +224,8 @@ func _process(delta: float) -> void:
 	if _compat:
 		_compat_step(new_origin, inj, rect, map_tex, damp, clear, clampf(delta, FIXED_DT * 0.5, FIXED_DT * 2.0))
 	else:
-		RenderingServer.call_on_render_thread(
-			_render_steps.bind(steps, new_origin, inj, rect, map_tex.get_rid(), damp, clear))
+		RenderingServer.call_on_render_thread(RippleSim._render_steps.bind(
+			_gpu, steps, _origin, new_origin, inj, rect, map_tex.get_rid(), damp, clear))
 	_origin = new_origin
 	RenderingServer.global_shader_parameter_set("flowing_water_ripple_rect",
 		Vector4(new_origin.x, new_origin.y, GRID_WORLD_SIZE, float(_n)))
@@ -209,9 +234,9 @@ func _process(delta: float) -> void:
 ## The RenderingDevice texture holding the current ripple heights (r) and
 ## foam (b), or an invalid RID while the simulation is asleep or unsupported.
 func output_rd_texture() -> RID:
-	if not _active or not _initialized_rd or _tex.size() < 2:
+	if not _active or not _initialized_rd:
 		return RID()
-	return _tex[_current]
+	return _gpu.tex[_gpu.current]
 
 
 ## World rect of the ripple grid: xy = origin (min x, min z), z = size,
@@ -232,54 +257,57 @@ func _manager() -> Node:
 
 # --------------------------------------------------------- render thread side --
 
-func _init_rd() -> void:
-	_rd = RenderingServer.get_rendering_device()
+static func _init_rd(gpu: Gpu, n: int, done: Callable) -> void:
+	var rd := RenderingServer.get_rendering_device()
+	gpu.rd = rd
+	gpu.n = n
 	var shader_file: RDShaderFile = load("res://addons/flowing_water/render/ripples.glsl")
 	var spirv := shader_file.get_spirv()
 	if spirv.compile_error_compute != "":
 		push_warning("FlowingWater: ripple shader failed to compile: %s" % spirv.compile_error_compute)
-		_supported = false
+		done.call_deferred(gpu, false)
 		return
-	_shader = _rd.shader_create_from_spirv(spirv)
-	_pipeline = _rd.compute_pipeline_create(_shader)
+	gpu.shader = rd.shader_create_from_spirv(spirv)
+	gpu.pipeline = rd.compute_pipeline_create(gpu.shader)
 	var fmt := RDTextureFormat.new()
-	fmt.width = _n
-	fmt.height = _n
+	fmt.width = n
+	fmt.height = n
 	fmt.format = RenderingDevice.DATA_FORMAT_R16G16B16A16_SFLOAT
 	fmt.usage_bits = RenderingDevice.TEXTURE_USAGE_STORAGE_BIT \
 		| RenderingDevice.TEXTURE_USAGE_SAMPLING_BIT \
 		| RenderingDevice.TEXTURE_USAGE_CAN_COPY_TO_BIT \
 		| RenderingDevice.TEXTURE_USAGE_CAN_COPY_FROM_BIT
-	_tex.clear()
 	var zero := PackedByteArray()
-	zero.resize(_n * _n * 8)
+	zero.resize(n * n * 8)
 	for i in 2:
-		_tex.append(_rd.texture_create(fmt, RDTextureView.new(), [zero]))
+		gpu.tex.append(rd.texture_create(fmt, RDTextureView.new(), [zero]))
 	var ss := RDSamplerState.new()
 	ss.min_filter = RenderingDevice.SAMPLER_FILTER_LINEAR
 	ss.mag_filter = RenderingDevice.SAMPLER_FILTER_LINEAR
 	ss.repeat_u = RenderingDevice.SAMPLER_REPEAT_MODE_CLAMP_TO_EDGE
 	ss.repeat_v = RenderingDevice.SAMPLER_REPEAT_MODE_CLAMP_TO_EDGE
-	_sampler = _rd.sampler_create(ss)
+	gpu.sampler = rd.sampler_create(ss)
 	var inj_bytes := PackedByteArray()
 	inj_bytes.resize(MAX_INJECTIONS * 32)
-	_inj_buffer = _rd.storage_buffer_create(inj_bytes.size(), inj_bytes)
-	_output_tex = Texture2DRD.new()
-	_output_tex.texture_rd_rid = _tex[0]
-	RenderingServer.global_shader_parameter_set("flowing_water_ripple", _output_tex)
-	_initialized_rd = true
+	gpu.inj_buffer = rd.storage_buffer_create(inj_bytes.size(), inj_bytes)
+	gpu.output_tex = Texture2DRD.new()
+	gpu.output_tex.texture_rd_rid = gpu.tex[0]
+	gpu.ready = true
+	done.call_deferred(gpu, true)
 
 
-func _render_steps(steps: int, new_origin: Vector2, inj: Array[Vector4],
-		map_rect: Vector4, map_tex_rid: RID, damp: float, clear: bool) -> void:
-	if not _initialized_rd:
+static func _render_steps(gpu: Gpu, steps: int, origin_old: Vector2, new_origin: Vector2,
+		inj: Array[Vector4], map_rect: Vector4, map_tex_rid: RID, damp: float, clear: bool) -> void:
+	if not gpu.ready:
 		return
+	var rd := gpu.rd
+	var n := gpu.n
 	var map_rd_tex := RenderingServer.texture_get_rd_texture(map_tex_rid)
 	if not map_rd_tex.is_valid():
 		return
 	if clear:
-		for t in _tex:
-			_rd.texture_clear(t, Color(0, 0, 0, 0), 0, 1, 0, 1)
+		for t in gpu.tex:
+			rd.texture_clear(t, Color(0, 0, 0, 0), 0, 1, 0, 1)
 	# upload injections (applied only on the first step this frame)
 	var inj_f := PackedFloat32Array()
 	inj_f.resize(MAX_INJECTIONS * 8)
@@ -288,19 +316,18 @@ func _render_steps(steps: int, new_origin: Vector2, inj: Array[Vector4],
 		inj_f[i * 4 + 1] = inj[i].y
 		inj_f[i * 4 + 2] = inj[i].z
 		inj_f[i * 4 + 3] = inj[i].w
-	_rd.buffer_update(_inj_buffer, 0, MAX_INJECTIONS * 32, inj_f.to_byte_array())
+	rd.buffer_update(gpu.inj_buffer, 0, MAX_INJECTIONS * 32, inj_f.to_byte_array())
 
-	var texel := GRID_WORLD_SIZE / float(_n)
-	var origin_old := _origin
-	var groups := (_n + 7) / 8
+	var texel := GRID_WORLD_SIZE / float(n)
+	var groups := (n + 7) / 8
 	for s in steps:
-		var src := _tex[_current]
-		var dst := _tex[1 - _current]
+		var src := gpu.tex[gpu.current]
+		var dst := gpu.tex[1 - gpu.current]
 		var uniforms: Array[RDUniform] = []
 		var u0 := RDUniform.new()
 		u0.uniform_type = RenderingDevice.UNIFORM_TYPE_SAMPLER_WITH_TEXTURE
 		u0.binding = 0
-		u0.add_id(_sampler)
+		u0.add_id(gpu.sampler)
 		u0.add_id(src)
 		uniforms.append(u0)
 		var u1 := RDUniform.new()
@@ -311,33 +338,33 @@ func _render_steps(steps: int, new_origin: Vector2, inj: Array[Vector4],
 		var u2 := RDUniform.new()
 		u2.uniform_type = RenderingDevice.UNIFORM_TYPE_SAMPLER_WITH_TEXTURE
 		u2.binding = 2
-		u2.add_id(_sampler)
+		u2.add_id(gpu.sampler)
 		u2.add_id(map_rd_tex)
 		uniforms.append(u2)
 		var u3 := RDUniform.new()
 		u3.uniform_type = RenderingDevice.UNIFORM_TYPE_STORAGE_BUFFER
 		u3.binding = 3
-		u3.add_id(_inj_buffer)
+		u3.add_id(gpu.inj_buffer)
 		uniforms.append(u3)
-		var uset := _rd.uniform_set_create(uniforms, _shader, 0)
+		var uset := rd.uniform_set_create(uniforms, gpu.shader, 0)
 
 		var push := PackedFloat32Array([
 			origin_old.x, origin_old.y, new_origin.x, new_origin.y,
 			map_rect.x, map_rect.y, map_rect.z, map_rect.w,
 			GRID_WORLD_SIZE, texel, FIXED_DT, damp,
 		]).to_byte_array()
-		push.append_array(PackedInt32Array([_n, (inj.size() >> 1) if s == 0 else 0]).to_byte_array())
+		push.append_array(PackedInt32Array([n, (inj.size() >> 1) if s == 0 else 0]).to_byte_array())
 		push.append_array(PackedFloat32Array([0.0, 0.0]).to_byte_array())
 
-		var cl := _rd.compute_list_begin()
-		_rd.compute_list_bind_compute_pipeline(cl, _pipeline)
-		_rd.compute_list_bind_uniform_set(cl, uset, 0)
-		_rd.compute_list_set_push_constant(cl, push, push.size())
-		_rd.compute_list_dispatch(cl, groups, groups, 1)
-		_rd.compute_list_end()
-		_current = 1 - _current
+		var cl := rd.compute_list_begin()
+		rd.compute_list_bind_compute_pipeline(cl, gpu.pipeline)
+		rd.compute_list_bind_uniform_set(cl, uset, 0)
+		rd.compute_list_set_push_constant(cl, push, push.size())
+		rd.compute_list_dispatch(cl, groups, groups, 1)
+		rd.compute_list_end()
+		gpu.current = 1 - gpu.current
 		origin_old = new_origin
-	_output_tex.texture_rd_rid = _tex[_current]
+	gpu.output_tex.texture_rd_rid = gpu.tex[gpu.current]
 
 
 static var _placeholder: ImageTexture
@@ -414,32 +441,24 @@ func _release() -> void:
 	# left sampling a dead RID
 	RenderingServer.global_shader_parameter_set("flowing_water_ripple", _placeholder_tex())
 	_publish_inactive()
-	if _output_tex != null:
-		_output_tex.texture_rd_rid = RID()
-	if _initialized_rd:
-		RenderingServer.call_on_render_thread(_release_rd)
+	# queued behind the init and any steps still waiting, whether or not the
+	# init has reported back yet; static, so it still runs when this node is
+	# gone by the time the render thread gets to it
+	if _gpu != null:
+		RenderingServer.call_on_render_thread(RippleSim._release_rd.bind(_gpu))
+		_gpu = null
 	_initialized_rd = false
 
 
-func _release_rd() -> void:
-	if _rd == null:
+static func _release_rd(gpu: Gpu) -> void:
+	gpu.ready = false
+	if gpu.rd == null:
 		return
-	for t in _tex:
-		if t.is_valid():
-			_rd.free_rid(t)
-	_tex.clear()
-	if _sampler.is_valid():
-		_rd.free_rid(_sampler)
-	if _inj_buffer.is_valid():
-		_rd.free_rid(_inj_buffer)
-	if _pipeline.is_valid():
-		_rd.free_rid(_pipeline)
-	if _shader.is_valid():
-		_rd.free_rid(_shader)
-	_sampler = RID()
-	_inj_buffer = RID()
-	_pipeline = RID()
-	_shader = RID()
+	if gpu.output_tex != null:
+		gpu.output_tex.texture_rd_rid = RID()
+	for rid: RID in gpu.tex + [gpu.sampler, gpu.inj_buffer, gpu.pipeline, gpu.shader]:
+		if rid.is_valid():
+			gpu.rd.free_rid(rid)
 
 
 func _exit_tree() -> void:
