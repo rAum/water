@@ -13,6 +13,7 @@
 // kind 5 = burst: drops thrown up and out of the impact on arcs (streaks,
 // like kind 2),
 // kind 1 = mist: the fine part, rising from the foot and leaving with the wind.
+// kind 4 = veil: fine mist shed by the falling sheet on its way down.
 // points_tex row 0: xyz = world position, w = unused (list is already
 // importance-expanded on the CPU); row 1: xyz = water velocity at the point,
 // w = at a fall's foot, 1 in the middle of the line and towards 0 at its ends.
@@ -44,7 +45,7 @@ void start() {
 		vec3 wv = row1.xyz;
 		// (the ends of a foot stick out past the sheet: smaller, thinner there)
 		float mid = row1.w;
-		float jit = kind > 2.5 ? 0.18 : 0.5;
+		float jit = kind > 2.5 && (kind < 3.5 || kind > 4.5) ? 0.18 : 0.5;
 		// (mist also rises from the feet of the falls: those points carry a
 		// landing speed, the pool's own mist points none)
 		float foot = step(0.01, wv.y);
@@ -66,6 +67,22 @@ void start() {
 			TRANSFORM = mat4(vec4(s, 0, 0, 0), vec4(0, s, 0, 0), vec4(0, 0, s, 0), vec4(p, 1.0));
 			COLOR = vec4(0.65 + 0.35 * prand(seed), 0.97, 0.99, 0.0);
 			drop_w = s;
+		} else if (kind > 3.5) {
+			// veil: the finest drops torn off the sheet. The air the fall
+			// drags down carries them along at first, a little out from the
+			// face (the water's own horizontal direction points away from
+			// the rock); then they hang and go with the wind.
+			vec2 out_dir = length(wv.xz) > 0.01 ? normalize(wv.xz) : vec2(0.0);
+			p.xz += out_dir * (0.15 + 0.3 * prand(seed));
+			// (the baked points lie in rows: spread them over the height between)
+			p.y += (prand(seed) - 0.5) * 2.0;
+			VELOCITY = wv * (0.25 + 0.2 * prand(seed))
+				+ vec3(out_dir.x, 0.0, out_dir.y) * (0.3 + 0.6 * prand(seed))
+				+ vec3(prand(seed) - 0.5, prand(seed) - 0.5, prand(seed) - 0.5) * 0.5;
+			float s = (0.3 + 0.45 * prand(seed)) * sqrt(power);
+			TRANSFORM = mat4(vec4(s, 0, 0, 0), vec4(0, s, 0, 0), vec4(0, 0, s, 0), vec4(p, 1.0));
+			COLOR = vec4(0.96, 0.98, 0.99, 0.0);
+			drop_w = 0.5 + 0.5 * prand(seed);
 		} else if (kind > 2.5) {
 			// churn: born on the foot line and a little out over the pool,
 			// it rolls downstream with the white water under it. One in five
@@ -141,6 +158,14 @@ void process() {
 	bool drop = (kind > 1.5 && kind < 2.5) || kind > 4.5;
 	if (drop) {
 		VELOCITY.y -= 9.8 * DELTA;
+	} else if (kind > 3.5) {
+		// veil: brakes in the air within a second, then drifts with the wind
+		// and sinks slowly, spreading as it goes
+		VELOCITY = mix(VELOCITY, wind * 0.8 + vec3(0.0, -0.25, 0.0), min(DELTA * 1.5, 1.0));
+		float g = length(TRANSFORM[0].xyz) < 2.2 * sqrt(power) ? 1.0 + DELTA * 0.55 : 1.0;
+		TRANSFORM[0].xyz *= g;
+		TRANSFORM[1].xyz *= g;
+		TRANSFORM[2].xyz *= g;
 	} else if (kind > 2.5) {
 		// churn: heavy drops fall back, the fine ones it is made of hang in
 		// the air - it decelerates hard and swells as it spreads
@@ -165,7 +190,9 @@ void process() {
 	}
 	// fade in fast, fade out over life
 	float a = (1.0 - t) * smoothstep(0.0, 0.12, t);
-	if (kind > 2.5 && !drop) {
+	if (kind > 3.5 && !drop) {
+		COLOR.a = a * CUSTOM.w * 0.22;
+	} else if (kind > 2.5 && !drop) {
 		// dense while it sits on the foot, thinning as it rolls away
 		COLOR.a = CUSTOM.w * 0.6 * min(power + 0.3, 1.0) * (1.0 - smoothstep(0.35, 1.0, t)) * smoothstep(0.0, 0.1, t);
 	} else if (drop) {

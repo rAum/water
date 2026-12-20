@@ -141,6 +141,10 @@ falls are built:
   and *mist*, which rises from the foot and drifts off with the wind.
   `fall_churn`, `fall_burst` and `fall_mist` on the river set the amount of
   each (0 = off, 1 = default, up to 3); no re-bake needed.
+  A higher fall also sheds fine mist on its way down: a thin *veil* that
+  comes off water more than a metre below the brink, is carried down and
+  out from the face, then hangs and goes with the wind (`fall_veil`, 0 =
+  none, up to 2; a 3 m fall has a wisp, a 20 m one a veil).
   Mist and spray are lit (darker in shade, glowing with the sun behind
   them) and fade out within a few metres of the camera, so standing in
   the mist does not put a veil over the screen. Rings keep the pool
