@@ -23,6 +23,8 @@ var _recording := false
 var _yaw := 0.0
 var _pitch := 0.0
 var _view_set := false
+## Frames as JPEG (fmt=jpg): full-HD video frames, not GIF sources.
+var _jpg := false
 
 
 func _ready() -> void:
@@ -32,10 +34,11 @@ func _ready() -> void:
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("clip="):
 			_clip = a.substr(5)
+		elif a == "fmt=jpg":
+			_jpg = true
 	# (macOS stops drawing a covered window: the clip would freeze)
 	get_window().always_on_top = true
-	# (the cascade has a scene of its own; every other clip is in the demo)
-	_demo = load("res://examples/09_cascade.tscn" if _clip == "cascade" else "res://examples/demo/demo.tscn").instantiate()
+	_demo = load(_scene_path()).instantiate()
 	add_child(_demo)
 	var ui := _demo.get_node_or_null("UI") as CanvasLayer
 	if ui != null:
@@ -54,6 +57,17 @@ func _ready() -> void:
 	_caption.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT, Control.PRESET_MODE_MINSIZE, 18)
 	_player = _demo.get_node("Player") as CharacterBody3D
 	_run.call_deferred()
+
+
+## The scene a clip plays in.
+func _scene_path() -> String:
+	# (the cascade has a scene of its own; every other clip is in the demo)
+	return "res://examples/09_cascade.tscn" if _clip == "cascade" else "res://examples/demo/demo.tscn"
+
+
+## Notes a sound cue at the current frame (for the video's sound mix).
+func _cue(what: String) -> void:
+	print("cue %s %d" % [what, _frame])
 
 
 func _physics_process(_delta: float) -> void:
@@ -75,7 +89,10 @@ func _process(_delta: float) -> void:
 		return
 	# (after the frame is drawn: grab what the previous frame showed)
 	var img := get_viewport().get_texture().get_image()
-	img.save_png("%s/f%04d.png" % [_dir, _frame])
+	if _jpg:
+		img.save_jpg("%s/f%04d.jpg" % [_dir, _frame], 0.95)
+	else:
+		img.save_png("%s/f%04d.png" % [_dir, _frame])
 	_frame += 1
 
 

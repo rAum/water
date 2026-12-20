@@ -6,7 +6,8 @@ class_name WaterSprayFactory
 extends Node3D
 ## Builds and manages the GPUParticles3D emitters for spray (droplets at
 ## rocks), the drops that fall with a waterfall, and the three layers at its
-## foot - churn, burst and mist - from baked emission points. Emits only when
+## foot - churn, burst and mist - and the veil of mist a high fall sheds on its
+## way down, from baked emission points. Emits only when
 ## the camera is near, and scales particle counts with the quality preset.
 
 const NEAR_DISTANCE := 45.0
@@ -14,6 +15,8 @@ const SPRAY_BASE_COUNT := 500
 const MIST_BASE_COUNT := 420
 const CHURN_BASE_COUNT := 1600
 const BURST_BASE_COUNT := 2000
+const VEIL_PER_METRE := 16.0
+const VEIL_MAX_COUNT := 320
 const TABLE_SIZE := 256
 
 var _spray: GPUParticles3D
@@ -21,6 +24,7 @@ var _mist: GPUParticles3D
 var _fall: GPUParticles3D
 var _churn: GPUParticles3D
 var _burst: GPUParticles3D
+var _veil: GPUParticles3D
 var _check_accum := 0.0
 
 
@@ -33,9 +37,11 @@ var _check_accum := 0.0
 ## move_fall: moves the baked drops of the falls to where they are drawn.
 ## layers: amount of churn (x), burst (y) and mist (z) at the feet of the
 ## falls; 1 = as designed, 0 = none.
+## veil: how much fine mist the falling sheet sheds on its way down (0 = none).
+## fall_drop: metres each of those drops has fallen below its brink.
 static func build_for(owner_node: Node3D, segments: Array[WaterData],
 		foot_pts := PackedVector3Array(), foot_dirs := PackedVector3Array(), power := 1.0, over_water := false,
-		move_fall := Callable(), layers := Vector3.ONE) -> WaterSprayFactory:
+		move_fall := Callable(), layers := Vector3.ONE, veil := 1.0, fall_drop := Callable()) -> WaterSprayFactory:
 	var spray_pts := PackedVector3Array()
 	var spray_w := PackedFloat32Array()
 	var spray_v := PackedVector3Array()
@@ -72,6 +78,28 @@ static func build_for(owner_node: Node3D, segments: Array[WaterData],
 		node._fall = node._make_emitter(
 			_importance_table(fall_pts, fw, fall_vel), 2.0,
 			clampi(fall_pts.size() * 8, 80, 2400), 0.8, 0.4)
+	if not fall_pts.is_empty() and veil > 0.01:
+		# the veil: mist comes off water that has fallen a while and broken
+		# up, so a point sheds more of it the further it is below the brink
+		# (the baked speed levels off, so it cannot tell 5 m from 20 m)
+		var drops: PackedFloat32Array = fall_drop.call(fall_pts) if fall_drop.is_valid() else PackedFloat32Array()
+		var vw := PackedFloat32Array()
+		var deepest := 0.0
+		for n in fall_pts.size():
+			var d := drops[n] if n < drops.size() else \
+					(fall_vel[n].length_squared() / 19.6 if n < fall_vel.size() else 0.0)
+			vw.append(smoothstep(1.0, 6.0, d))
+			deepest = maxf(deepest, d)
+		if deepest > 1.5:
+			# as many puffs as there is fall to shed them: a 3 m fall has a
+			# wisp, a 20 m one a veil
+			var want := VEIL_PER_METRE * (deepest - 1.0) * minf(veil, 2.0)
+			node._veil = node._make_emitter(
+				_importance_table(fall_pts, vw, fall_vel), 4.0,
+				clampi(int(want), 8, VEIL_MAX_COUNT), 4.0, 0.4)
+			node._veil.process_material.set_shader_parameter("power", power)
+			# always after the water: it hangs in front of the sheet
+			(node._veil.draw_pass_1 as QuadMesh).material.render_priority = 1
 	if not foot_pts.is_empty():
 		var fw := PackedFloat32Array()
 		fw.resize(foot_pts.size())
@@ -283,7 +311,7 @@ func _update_light(mgr: Node) -> void:
 	if _spray != null:
 		((_spray.draw_pass_1 as QuadMesh).material as StandardMaterial3D).albedo_color = lit.linear_to_srgb()
 	var cloud: Texture2D = mgr.mist_texture if mgr != null and "mist_texture" in mgr else null
-	for em: GPUParticles3D in [_mist, _churn]:
+	for em: GPUParticles3D in [_mist, _churn, _veil]:
 		if em == null or not ((em.draw_pass_1 as QuadMesh).material is ShaderMaterial):
 			continue
 		var m := (em.draw_pass_1 as QuadMesh).material as ShaderMaterial
@@ -306,7 +334,7 @@ func _process(delta: float) -> void:
 	var amount: float = mgr.spray_amount() if mgr != null else 1.0
 	var wind: Vector3 = mgr.get_wind(global_position) if mgr != null else Vector3(0.4, 0, 0.3)
 	_update_light(mgr)
-	for em: GPUParticles3D in [_spray, _mist, _fall, _churn, _burst]:
+	for em: GPUParticles3D in [_spray, _mist, _fall, _churn, _burst, _veil]:
 		if em == null:
 			continue
 		var near := false

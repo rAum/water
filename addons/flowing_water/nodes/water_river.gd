@@ -125,6 +125,13 @@ const FILL_REACH := 4.0
 	set(v):
 		fall_mist = maxf(v, 0.0)
 		_fall_spray_changed()
+## Veil: fine mist the falling sheet itself sheds on its way down. Only water
+## that has fallen a metre or more sheds it: a 3 m fall has a wisp, a 20 m one
+## a veil.
+@export_range(0.0, 2.0, 0.05) var fall_veil := 1.0:
+	set(v):
+		fall_veil = clampf(v, 0.0, 2.0)
+		_fall_spray_changed()
 ## How hard the water turns back in the eddies behind rocks (next bake).
 ## 0 = only slack water there.
 @export_range(0.0, 1.5) var eddies := 1.0:
@@ -132,7 +139,7 @@ const FILL_REACH := 4.0
 		eddies = v
 		_mark_dirty()
 ## Cells across the channel in the bake grid.
-@export_range(16, 96) var cells_across := 48
+@export_range(16, 384) var cells_across := 48
 ## When snapping to terrain, the surface sits this high above the bed.
 @export var snap_surface_height := 0.3
 @export_range(0, 3) var debug_view := 0:
@@ -1424,7 +1431,7 @@ const MESH_CACHE_VERSION := 1
 static var use_mesh_cache := true
 # properties that do not shape the mesh
 const _MESH_SIGNATURE_SKIP: Array[StringName] = [&"style", &"debug_view", &"baked_segments", &"mesh_cache",
-	&"bank_wet_decals", &"snap_surface_height"]
+	&"bank_wet_decals", &"snap_surface_height", &"fall_churn", &"fall_burst", &"fall_mist", &"fall_veil"]
 
 
 ## Hash of everything a chunk of the mesh is built from, except the colliders
@@ -2229,6 +2236,22 @@ func _pool_pocket(fall: Array, edge: PackedVector3Array, space: PhysicsDirectSpa
 	for n in n_rows + 1:
 		for i in ax:
 			out.append(edge[i] - dir * (deep[i] * (1.0 - float(n) / float(n_rows))))
+	return out
+
+
+## Metres each drop of a fall (world positions, as baked) is below its brink.
+func _fall_point_drops(pts: PackedVector3Array) -> PackedFloat32Array:
+	var out := PackedFloat32Array()
+	out.resize(pts.size())
+	var inv := global_transform.affine_inverse()
+	for n in pts.size():
+		var at := inv * pts[n]
+		for f: Array in _falls:
+			var x := Vector3(at.x - f[4].x, 0.0, at.z - f[4].y).dot(_fall_dir(f))
+			if x < -3.0 or x > float(f[5]) + 0.5 or at.y > float(f[2]) + 0.3 or at.y < float(f[3]) - 0.3:
+				continue
+			out[n] = maxf(float(f[2]) - at.y, 0.0)
+			break
 	return out
 
 
@@ -3641,7 +3664,8 @@ func _build_spray() -> void:
 	for f: Array in _falls:
 		power = maxf(power, _impact_scale(f)) if f != _falls[0] else _impact_scale(f)
 	_spray = WaterSprayFactory.build_for(self, baked_segments, _foot_points, _foot_dirs, power,
-		bool(fall_volume & FallVolume.IMPACT), _move_fall_points, Vector3(fall_churn, fall_burst, fall_mist))
+		bool(fall_volume & FallVolume.IMPACT), _move_fall_points, Vector3(fall_churn, fall_burst, fall_mist),
+		fall_veil, _fall_point_drops)
 	if _spray != null:
 		add_child(_spray, false, Node.INTERNAL_MODE_BACK)
 

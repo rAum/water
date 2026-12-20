@@ -4,10 +4,10 @@
 extends Node3D
 ## Renders the gallery to experiments/waterfalls/shots/.
 ##   godot --path . res://experiments/waterfalls/shots.tscn --resolution 1600x900 -- \
-##     scene=01_height_x_flow flags=0 [thickness=1] [reach=0.3] [fill=0] [pool=0] tag=before [bays=1,5] [view=front|side|lip|lip2|eye|behind|top|all]
+##     scene=01_height_x_flow flags=0 [thickness=1] [reach=0.3] [fill=0] [pool=0] [veil=0] tag=before [bays=1,5] [view=front|side|lip|lip2|eye|behind|top|all]
 
 func _ready() -> void:
-	var o := {"scene": "01_height_x_flow", "flags": "-1", "tag": "x", "bays": "", "view": "front", "thickness": "1", "reach": "-1", "fill": "1", "pool": "1"}
+	var o := {"scene": "01_height_x_flow", "flags": "-1", "tag": "x", "bays": "", "view": "front", "thickness": "1", "reach": "-1", "fill": "1", "pool": "1", "veil": "1"}
 	for a in OS.get_cmdline_user_args():
 		var kv := a.split("=")
 		o[kv[0]] = kv[1]
@@ -22,6 +22,7 @@ func _ready() -> void:
 	for r in root.rivers():
 		r.set("fall_thickness", float(o["thickness"]))
 		r.set("fall_fill", float(o["fill"]))
+		r.set("fall_veil", float(o["veil"]))
 	root.set_process(false)
 	root.get_node("UI").visible = false
 	var cam := Camera3D.new()
