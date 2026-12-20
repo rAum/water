@@ -26,11 +26,20 @@ uniform vec3 sun_color = vec3(1.0, 0.97, 0.9);   // colour x energy
 // but grey. The blue of the zenith alone turns the spray into smoke)
 uniform vec3 sky_color = vec3(0.365, 0.38, 0.395);
 uniform float soft_distance = 0.5;
+// churn at the foot of a fall is water, not haze: its puffs have an edge
+// (crisp) and a lit top over a shaded underside (shade). 0 = mist.
+uniform float crisp = 0.0;
+uniform float shade = 0.0;
+// (with shade, COLOR.r is no colour but the puff's height above the pool in
+// metres: see water_spray.gdshader)
 uniform float near_fade_start = 0.6;
 uniform float near_fade_end = 3.0;
 
 varying vec3 v_light;
 varying flat float v_seed;
+varying float v_up;
+varying float v_height;
+varying flat vec2 v_uv_up;
 
 void vertex() {
 	v_seed = INSTANCE_CUSTOM.x;
@@ -46,16 +55,26 @@ void vertex() {
 	// reads as a cauliflower
 	float turn = fract(float(INSTANCE_ID) * 0.61803) * TAU;
 	VERTEX.xy = mat2(vec2(cos(turn), sin(turn)), vec2(-sin(turn), cos(turn))) * VERTEX.xy;
+	v_up = VERTEX.y + 0.5;
+	v_uv_up = vec2(sin(turn), -cos(turn));
+	// height of this corner above the pool
+	v_height = COLOR.r + (m * vec4(VERTEX, 1.0)).y - MODEL_MATRIX[3].y;
 	// lighting per puff, not per pixel: the view direction to its centre
 	vec3 to_puff = normalize(MODEL_MATRIX[3].xyz - INV_VIEW_MATRIX[3].xyz);
 	float fwd = max(dot(to_puff, normalize(sun_dir)), 0.0);
 	float glow = pow(fwd, 6.0) * 1.4 + fwd * 0.25;
 	v_light = sky_color + sun_color * (0.45 + glow);
+	// foam is whiter than the sunlight on it: many drops, many bounces
+	v_light = mix(v_light, vec3(dot(v_light, vec3(0.3, 0.5, 0.2))) * vec3(0.985, 1.0, 1.02), shade * 0.7);
+	// (every puff its own tone, or a bank of them melts into one flat white)
+	// (and as white as the foam it lies on)
+	v_light *= (1.0 + shade * 0.22) * (1.0 - shade * 0.16 * fract(v_seed * 7.3));
 }
 
 void fragment() {
 	vec2 c = UV - 0.5;
 	float a = COLOR.a;
+	float relief = 0.0;
 	if (clouds) {
 		// two layers drift against each other: it churns, it never scrolls
 		vec2 uv = c * cloud_tile + vec2(v_seed * 3.7, v_seed * 9.1);
@@ -66,7 +85,19 @@ void fragment() {
 		float edge = 1.0 - smoothstep(0.1, 1.0, length(c) * 2.0);
 		a *= edge * smoothstep(0.34, 0.68, m) * 1.6;
 	} else {
-		a *= texture(puff_tex, UV).a;
+		float ta = texture(puff_tex, UV).a;
+		a *= mix(ta, smoothstep(0.18, 0.62, ta), crisp);
+		if (shade > 0.0) {
+			// lumps: lit where the puff thins out upwards, dark where it
+			// thickens. Without it a bank of puffs is one flat white.
+			relief = ta - texture(puff_tex, UV + v_uv_up * 0.09).a;
+		}
+	}
+	if (shade > 0.0) {
+		// a puff runs out into the foam instead of being cut off by the
+		// pool in a straight line, each at its own height. (The depth fade
+		// below cannot do it: seen along the water the gap is always wide)
+		a *= smoothstep(-0.02, 0.1 + 0.22 * fract(v_seed * 13.7), v_height);
 	}
 	float dist = length(VERTEX);
 	a *= smoothstep(near_fade_start, near_fade_end, dist);
@@ -77,6 +108,8 @@ void fragment() {
 	vec4 vp = INV_PROJECTION_MATRIX * vec4(SCREEN_UV * 2.0 - 1.0, DEPTH_TO_NDC(d_raw), 1.0);
 	float gap = -vp.z / vp.w + VERTEX.z;
 	a *= clamp(gap / soft_distance, 0.0, 1.0);
-	ALBEDO = LINEAR_TO_OUT(COLOR.rgb * v_light);
+	vec3 albedo = shade > 0.0 ? vec3(0.97, 0.98, 0.99) : COLOR.rgb;
+	float form = 1.0 - 0.2 * (1.0 - smoothstep(0.1, 0.75, v_up)) + clamp(relief * 0.9, -0.22, 0.12);
+	ALBEDO = LINEAR_TO_OUT(albedo * v_light * mix(1.0, form, shade));
 	ALPHA = clamp(a, 0.0, 1.0);
 }

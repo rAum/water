@@ -4,7 +4,7 @@
 extends Node3D
 ## Look-dev capture tool. Loads a scene, waits for bakes, renders shots.
 ## Run: godot --path . res://tools/screenshot.tscn -- scene=res://... \
-##        shot=name:px,py,pz:lx,ly,lz [shot=...] [wait=3] [debug=N] [style=name] [player=x,y,z] [hide=NodePath] [lod_threshold=px] [rain=0..1] [rain_ripples=0..1]
+##        shot=name:px,py,pz:lx,ly,lz [shot=...] [wait=3] [debug=N] [style=name] [player=x,y,z] [hide=NodePath] [lod_threshold=px] [rain=0..1] [rain_ripples=0..1] [gap=s between shots]
 
 var scene: Node
 var cam: Camera3D
@@ -16,6 +16,7 @@ var _storm := -1.0
 var _rain := -1.0
 var _ripples_rain := -1.0
 var _t := 0.0
+var _gap := 1.2
 var _hide: Array[String] = []
 
 
@@ -54,6 +55,8 @@ func _ready() -> void:
 		elif a.begins_with("ripple="):
 			var r := a.substr(7).split(",")
 			_ripples.append(Vector3(float(r[0]), float(r[1]), float(r[2])))
+		elif a.begins_with("gap="):
+			_gap = float(a.substr(4))
 		elif a.begins_with("hide="):
 			_hide.append(a.substr(5))
 		elif a.begins_with("storm="):
@@ -181,7 +184,8 @@ func _run(shots: Array, wait: float, debug: int, style: String) -> void:
 			cam.global_position = Vector3(float(p[0]), float(p[1]), float(p[2]))
 			cam.look_at(Vector3(float(l[0]), float(l[1]), float(l[2])))
 		cam.make_current()
-		await get_tree().create_timer(wait if first else 1.2).timeout
+		await get_tree().create_timer(wait if first else _gap).timeout
+		await RenderingServer.frame_post_draw
 		first = false
 		var img := get_viewport().get_texture().get_image()
 		var path := "res://tools/shots/%s.png" % parts[0]

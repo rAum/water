@@ -33,7 +33,7 @@ func _ready() -> void:
 		elif a.begins_with("style="):
 			_style = a.substr(6)
 		elif a.begins_with("off="):
-			# switch parts off to see what they cost: impact,mist,fall,spray
+			# switch parts off to see what they cost: churn,burst,mist,fall,spray
 			_off = a.substr(4).split(",")
 	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
 	Engine.max_fps = 0

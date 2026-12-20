@@ -5,35 +5,42 @@
 class_name WaterSprayFactory
 extends Node3D
 ## Builds and manages the GPUParticles3D emitters for spray (droplets at
-## rocks) and mist (below falls) from baked emission points. Emits only when
+## rocks), the drops that fall with a waterfall, and the three layers at its
+## foot - churn, burst and mist - from baked emission points. Emits only when
 ## the camera is near, and scales particle counts with the quality preset.
 
 const NEAR_DISTANCE := 45.0
 const SPRAY_BASE_COUNT := 500
 const MIST_BASE_COUNT := 420
-const IMPACT_BASE_COUNT := 420
+const CHURN_BASE_COUNT := 1600
+const BURST_BASE_COUNT := 2000
 const TABLE_SIZE := 256
 
 var _spray: GPUParticles3D
 var _mist: GPUParticles3D
 var _fall: GPUParticles3D
-var _impact: GPUParticles3D
+var _churn: GPUParticles3D
+var _burst: GPUParticles3D
 var _check_accum := 0.0
 
 
 ## foot_pts / foot_dirs: where falls hit their pools (as drawn by the
 ## river mesh), with the downstream direction and landing speed (in y).
 ## power: strength of the impact (1 = an ordinary stream's fall).
-## over_water: draw mist and impact spray after the water, so they also show
-## in front of the sheet (it writes depth: spray behind it stays hidden).
+## over_water: draw the mist after the water too (churn and burst always
+## are), so it also shows in front of the sheet (it writes depth: spray behind
+## it stays hidden).
 ## move_fall: moves the baked drops of the falls to where they are drawn.
+## layers: amount of churn (x), burst (y) and mist (z) at the feet of the
+## falls; 1 = as designed, 0 = none.
 static func build_for(owner_node: Node3D, segments: Array[WaterData],
 		foot_pts := PackedVector3Array(), foot_dirs := PackedVector3Array(), power := 1.0, over_water := false,
-		move_fall := Callable()) -> WaterSprayFactory:
+		move_fall := Callable(), layers := Vector3.ONE) -> WaterSprayFactory:
 	var spray_pts := PackedVector3Array()
 	var spray_w := PackedFloat32Array()
 	var spray_v := PackedVector3Array()
 	var mist_pts := PackedVector3Array()
+	var mist_vel := PackedVector3Array()
 	var fall_pts := PackedVector3Array()
 	var fall_vel := PackedVector3Array()
 	for data in segments:
@@ -45,6 +52,7 @@ static func build_for(owner_node: Node3D, segments: Array[WaterData],
 		spray_w.append_array(data.spray_weights)
 		spray_v.append_array(data.spray_velocities)
 		mist_pts.append_array(data.mist_points)
+		mist_vel.resize(mist_pts.size())
 	if spray_pts.is_empty() and mist_pts.is_empty() and fall_pts.is_empty() and foot_pts.is_empty():
 		return null
 	# a weak fall throws fewer puffs; a strong one bigger ones, and fewer of
@@ -65,39 +73,86 @@ static func build_for(owner_node: Node3D, segments: Array[WaterData],
 			_importance_table(fall_pts, fw, fall_vel), 2.0,
 			clampi(fall_pts.size() * 8, 80, 2400), 0.8, 0.4)
 	if not foot_pts.is_empty():
-		# the impact: puffs of white spray thrown up where the sheet hits
 		var fw := PackedFloat32Array()
 		fw.resize(foot_pts.size())
 		fw.fill(1.0)
-		node._impact = node._make_emitter(
-			_importance_table(foot_pts, fw, foot_dirs), 3.0,
-			clampi(int(minf(foot_pts.size() * 10, IMPACT_BASE_COUNT) * share), int(60 * share), IMPACT_BASE_COUNT), 1.5 * sqrt(power), 0.5)
-		node._impact.process_material.set_shader_parameter("power", power)
+		# the ends of a foot line have half the neighbours of its middle:
+		# fewer, smaller puffs there, or they stand out beside the sheet
+		var mid := _foot_middle(foot_pts)
+		for n in fw.size():
+			fw[n] = 0.35 + 0.65 * mid[n]
+		var foot_table := _importance_table(foot_pts, fw, foot_dirs, mid)
+		# churn: a bank of dense white puffs along the foot. It is what hides
+		# the line where the sheet meets the pool, so it stays dense: a
+		# stronger fall gets bigger puffs, not more of them
+		if layers.x > 0.01:
+			node._churn = node._make_emitter(foot_table, 3.0,
+				clampi(int(foot_pts.size() * 14 * layers.x), 40, int(CHURN_BASE_COUNT * maxf(layers.x, 1.0))),
+				1.1 * sqrt(power), 0.45)
+			node._churn.process_material.set_shader_parameter("power", power)
+			var cm := (node._churn.draw_pass_1 as QuadMesh).material as ShaderMaterial
+			cm.set_shader_parameter("soft_distance", 0.3)
+			cm.set_shader_parameter("crisp", 0.5)
+			cm.set_shader_parameter("shade", 1.0)
+			cm.render_priority = 1
+		# burst: drops thrown out of the impact on arcs
+		if layers.y > 0.01:
+			node._burst = node._make_emitter(foot_table, 5.0,
+				clampi(int(foot_pts.size() * 26 * layers.y), 40, int(BURST_BASE_COUNT * maxf(layers.y, 1.0))),
+				1.0 * sqrt(power), 0.5)
+			node._burst.process_material.set_shader_parameter("power", power)
+			((node._burst.draw_pass_1 as QuadMesh).material as ShaderMaterial).render_priority = 1
 		# and the mist rises mostly from there, not from the whole pool
 		for n in foot_pts.size():
 			for rep_n in 3:
 				mist_pts.append(foot_pts[n])
-	if not mist_pts.is_empty():
+				mist_vel.append(foot_dirs[n])
+	if not mist_pts.is_empty() and layers.z > 0.01:
 		var w := PackedFloat32Array()
 		w.resize(mist_pts.size())
 		w.fill(1.0)
-		var v := PackedVector3Array()
-		v.resize(mist_pts.size())
 		node._mist = node._make_emitter(
-			_importance_table(mist_pts, w, v), 1.0,
-			clampi(int(minf(mist_pts.size() * 3, MIST_BASE_COUNT) * share), 12, MIST_BASE_COUNT), 3.6 * sqrt(power), 0.5)
+			_importance_table(mist_pts, w, mist_vel), 1.0,
+			clampi(int(minf(mist_pts.size() * 3, MIST_BASE_COUNT) * share * layers.z), 12, int(MIST_BASE_COUNT * maxf(layers.z, 1.0))),
+			3.6 * sqrt(power), 0.5)
 		node._mist.process_material.set_shader_parameter("power", power)
-	if over_water:
-		for em: GPUParticles3D in [node._mist, node._impact]:
-			if em != null:
-				(em.draw_pass_1 as QuadMesh).material.render_priority = 1
+		if over_water:
+			(node._mist.draw_pass_1 as QuadMesh).material.render_priority = 1
 	return node
 
 
 ## Expands weighted points into a fixed table so the shader can sample
 ## uniformly (the prototype's cumulative-sum search, done once on the CPU).
+## For every foot point: 1 in the middle of its line, towards 0 at the ends
+## (by how many other foot points lie within reach of it).
+static func _foot_middle(pts: PackedVector3Array) -> PackedFloat32Array:
+	const REACH := 0.7
+	var counts := PackedFloat32Array()
+	counts.resize(pts.size())
+	# (sorted along x, so each point only looks at its near ones)
+	var order: Array = range(pts.size())
+	order.sort_custom(func(a: int, b: int) -> bool: return pts[a].x < pts[b].x)
+	for oi in order.size():
+		var a: int = order[oi]
+		var oj := oi + 1
+		while oj < order.size() and pts[order[oj]].x - pts[a].x < REACH:
+			var b: int = order[oj]
+			if pts[a].distance_squared_to(pts[b]) < REACH * REACH:
+				counts[a] += 1.0
+				counts[b] += 1.0
+			oj += 1
+	var sorted := counts.duplicate()
+	sorted.sort()
+	var full: float = maxf(sorted[int(sorted.size() * 0.8)], 1.0) if not sorted.is_empty() else 1.0
+	var out := PackedFloat32Array()
+	out.resize(pts.size())
+	for n in pts.size():
+		out[n] = smoothstep(0.5, 0.85, counts[n] / full)
+	return out
+
+
 static func _importance_table(pts: PackedVector3Array, w: PackedFloat32Array,
-		vel: PackedVector3Array) -> ImageTexture:
+		vel: PackedVector3Array, extra := PackedFloat32Array()) -> ImageTexture:
 	var total := 0.0
 	var cum := PackedFloat32Array()
 	for n in pts.size():
@@ -125,7 +180,7 @@ static func _importance_table(pts: PackedVector3Array, w: PackedFloat32Array,
 		data[o2] = v.x
 		data[o2 + 1] = v.y
 		data[o2 + 2] = v.z
-		data[o2 + 3] = 0.0
+		data[o2 + 3] = extra[lo] if lo < extra.size() else 1.0
 	var img := Image.create_from_data(TABLE_SIZE, 2, false, Image.FORMAT_RGBAF, data.to_byte_array())
 	return ImageTexture.create_from_image(img)
 
@@ -147,13 +202,18 @@ func _make_emitter(table: ImageTexture, kind: float, count: int,
 	em.lifetime = lifetime
 	em.local_coords = false
 	em.draw_pass_1 = _make_draw_mesh(kind)
-	if kind > 1.5 and kind < 2.5:
+	if _is_drop(kind):
 		# falling drops are streaks: the quad's Y axis follows the velocity
 		em.transform_align = GPUParticles3D.TRANSFORM_ALIGN_Z_BILLBOARD_Y_TO_VELOCITY
 	em.custom_aabb = AABB(Vector3(-2000, -2000, -2000), Vector3(4000, 4000, 4000))
 	em.emitting = false
 	add_child(em)
 	return em
+
+
+## Kinds drawn as streaks along their velocity (see water_spray.gdshader).
+static func _is_drop(kind: float) -> bool:
+	return (kind > 1.5 and kind < 2.5) or kind > 4.5
 
 
 static var _soft_tex: Texture2D
@@ -173,7 +233,7 @@ static func _soft_circle() -> Texture2D:
 static func _make_draw_mesh(kind: float) -> QuadMesh:
 	var quad := QuadMesh.new()
 	quad.size = Vector2.ONE
-	if kind > 1.5 and kind < 2.5:
+	if _is_drop(kind):
 		var dm := ShaderMaterial.new()
 		dm.shader = load("res://addons/flowing_water/render/water_droplet.gdshader")
 		quad.material = dm
@@ -217,12 +277,13 @@ func _update_light(mgr: Node) -> void:
 	# drops have no side to the sun: one light for all of them, about white on a clear day
 	var lit := Color(minf((sky.r + col.r * 0.34) * 1.08, 1.0), minf((sky.g + col.g * 0.34) * 1.08, 1.0),
 			minf((sky.b + col.b * 0.34) * 1.08, 1.0))
-	if _fall != null:
-		((_fall.draw_pass_1 as QuadMesh).material as ShaderMaterial).set_shader_parameter("light", Vector3(lit.r, lit.g, lit.b))
+	for em: GPUParticles3D in [_fall, _burst]:
+		if em != null:
+			((em.draw_pass_1 as QuadMesh).material as ShaderMaterial).set_shader_parameter("light", Vector3(lit.r, lit.g, lit.b))
 	if _spray != null:
 		((_spray.draw_pass_1 as QuadMesh).material as StandardMaterial3D).albedo_color = lit.linear_to_srgb()
 	var cloud: Texture2D = mgr.mist_texture if mgr != null and "mist_texture" in mgr else null
-	for em: GPUParticles3D in [_mist, _impact]:
+	for em: GPUParticles3D in [_mist, _churn]:
 		if em == null or not ((em.draw_pass_1 as QuadMesh).material is ShaderMaterial):
 			continue
 		var m := (em.draw_pass_1 as QuadMesh).material as ShaderMaterial
@@ -245,7 +306,7 @@ func _process(delta: float) -> void:
 	var amount: float = mgr.spray_amount() if mgr != null else 1.0
 	var wind: Vector3 = mgr.get_wind(global_position) if mgr != null else Vector3(0.4, 0, 0.3)
 	_update_light(mgr)
-	for em: GPUParticles3D in [_spray, _mist, _fall, _impact]:
+	for em: GPUParticles3D in [_spray, _mist, _fall, _churn, _burst]:
 		if em == null:
 			continue
 		var near := false
@@ -258,4 +319,5 @@ func _process(delta: float) -> void:
 				near = aabb.grow(NEAR_DISTANCE).has_point(cam.global_position)
 			em.process_material.set_shader_parameter("wind", wind)
 		em.emitting = near and amount > 0.01
-		em.amount_ratio = amount
+		# (the churn hides the foot of the fall: a low preset thins it less)
+		em.amount_ratio = lerpf(0.55, 1.0, amount) if em == _churn else amount
