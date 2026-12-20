@@ -138,10 +138,6 @@ falls are built:
   bursts back up in puffs of spray (most jump a little, a few are thrown
   high and downstream, as fast as the water that lands) that brake hard
   and swell, and mist rises mostly from there and drifts with the wind.
-  A higher fall also sheds fine mist on its way down: a thin veil that
-  comes off water more than a metre below the brink, is carried down and
-  out from the face, then hangs and goes with the wind (`fall_mist` on the
-  river, 0 = none; a 3 m fall has a wisp, a 20 m one a veil).
   Mist and spray are lit (darker in shade, glowing with the sun behind
   them) and fade out within a few metres of the camera, so standing in
   the mist does not put a veil over the screen. Rings keep the pool

@@ -108,14 +108,6 @@ const FILL_REACH := 4.0
 	set(v):
 		fall_fill = maxf(v, 0.0)
 		_fall_look_changed()
-## Fine mist shed by the falling sheet on its way down (it drifts off the face
-## with the wind). Only water that has fallen a metre or more sheds it.
-## 0 = none; no re-bake needed.
-@export_range(0.0, 2.0, 0.05) var fall_mist := 1.0:
-	set(v):
-		fall_mist = clampf(v, 0.0, 2.0)
-		if is_node_ready() and not Engine.is_editor_hint():
-			_build_spray()
 ## How hard the water turns back in the eddies behind rocks (next bake).
 ## 0 = only slack water there.
 @export_range(0.0, 1.5) var eddies := 1.0:
@@ -123,7 +115,7 @@ const FILL_REACH := 4.0
 		eddies = v
 		_mark_dirty()
 ## Cells across the channel in the bake grid.
-@export_range(16, 384) var cells_across := 48
+@export_range(16, 96) var cells_across := 48
 ## When snapping to terrain, the surface sits this high above the bed.
 @export var snap_surface_height := 0.3
 @export_range(0, 3) var debug_view := 0:
@@ -2218,22 +2210,6 @@ func _pool_pocket(fall: Array, edge: PackedVector3Array, space: PhysicsDirectSpa
 	return out
 
 
-## Metres each drop of a fall (world positions, as baked) is below its brink.
-func _fall_point_drops(pts: PackedVector3Array) -> PackedFloat32Array:
-	var out := PackedFloat32Array()
-	out.resize(pts.size())
-	var inv := global_transform.affine_inverse()
-	for n in pts.size():
-		var at := inv * pts[n]
-		for f: Array in _falls:
-			var x := Vector3(at.x - f[4].x, 0.0, at.z - f[4].y).dot(_fall_dir(f))
-			if x < -3.0 or x > float(f[5]) + 0.5 or at.y > float(f[2]) + 0.3 or at.y < float(f[3]) - 0.3:
-				continue
-			out[n] = maxf(float(f[2]) - at.y, 0.0)
-			break
-	return out
-
-
 ## Drops born on the baked arc, moved onto the fall as drawn.
 func _move_fall_points(pts: PackedVector3Array) -> PackedVector3Array:
 	if fall_reach > 0.999:
@@ -3643,7 +3619,7 @@ func _build_spray() -> void:
 	for f: Array in _falls:
 		power = maxf(power, _impact_scale(f)) if f != _falls[0] else _impact_scale(f)
 	_spray = WaterSprayFactory.build_for(self, baked_segments, _foot_points, _foot_dirs, power,
-		bool(fall_volume & FallVolume.IMPACT), _move_fall_points, fall_mist, _fall_point_drops)
+		bool(fall_volume & FallVolume.IMPACT), _move_fall_points)
 	if _spray != null:
 		add_child(_spray, false, Node.INTERNAL_MODE_BACK)
 
