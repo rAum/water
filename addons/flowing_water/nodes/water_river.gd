@@ -108,6 +108,23 @@ const FILL_REACH := 4.0
 	set(v):
 		fall_fill = maxf(v, 0.0)
 		_fall_look_changed()
+## The foot of a fall is hidden by three layers of particles; each can be
+## thinned, thickened or switched off (0) here.
+## Churn: a bank of dense white puffs on the line where the sheet meets the pool.
+@export_range(0.0, 3.0, 0.05) var fall_churn := 1.0:
+	set(v):
+		fall_churn = maxf(v, 0.0)
+		_fall_spray_changed()
+## Burst: drops thrown up and out of the impact.
+@export_range(0.0, 3.0, 0.05) var fall_burst := 1.0:
+	set(v):
+		fall_burst = maxf(v, 0.0)
+		_fall_spray_changed()
+## Mist: fine spray that rises from the foot and drifts off with the wind.
+@export_range(0.0, 3.0, 0.05) var fall_mist := 1.0:
+	set(v):
+		fall_mist = maxf(v, 0.0)
+		_fall_spray_changed()
 ## How hard the water turns back in the eddies behind rocks (next bake).
 ## 0 = only slack water there.
 @export_range(0.0, 1.5) var eddies := 1.0:
@@ -251,6 +268,11 @@ func _fall_look_changed() -> void:
 	rebuild_mesh()
 	update_gizmos()
 	if not Engine.is_editor_hint():
+		_build_spray()
+
+
+func _fall_spray_changed() -> void:
+	if is_node_ready() and not Engine.is_editor_hint():
 		_build_spray()
 
 
@@ -3619,7 +3641,7 @@ func _build_spray() -> void:
 	for f: Array in _falls:
 		power = maxf(power, _impact_scale(f)) if f != _falls[0] else _impact_scale(f)
 	_spray = WaterSprayFactory.build_for(self, baked_segments, _foot_points, _foot_dirs, power,
-		bool(fall_volume & FallVolume.IMPACT), _move_fall_points)
+		bool(fall_volume & FallVolume.IMPACT), _move_fall_points, Vector3(fall_churn, fall_burst, fall_mist))
 	if _spray != null:
 		add_child(_spray, false, Node.INTERNAL_MODE_BACK)
 

@@ -134,10 +134,13 @@ falls are built:
   in a line. Drops fall alongside with the baked velocity, drawn as soft
   streaks along their own velocity that lengthen as they speed up
   (`render/water_droplet.gdshader`), most of them shed by the thin edges
-  of the sheet. Along the foot of the sheet as drawn, the falling water
-  bursts back up in puffs of spray (most jump a little, a few are thrown
-  high and downstream, as fast as the water that lands) that brake hard
-  and swell, and mist rises mostly from there and drifts with the wind.
+  of the sheet. Three layers of particles along the foot of the sheet as
+  drawn hide what is left of the line: *churn*, a bank of dense white puffs
+  that rolls out over the pool in tongues and fades into the foam; *burst*,
+  drops thrown up and downstream on arcs, as fast as the water that lands;
+  and *mist*, which rises from the foot and drifts off with the wind.
+  `fall_churn`, `fall_burst` and `fall_mist` on the river set the amount of
+  each (0 = off, 1 = default, up to 3); no re-bake needed.
   Mist and spray are lit (darker in shade, glowing with the sun behind
   them) and fade out within a few metres of the camera, so standing in
   the mist does not put a veil over the screen. Rings keep the pool
