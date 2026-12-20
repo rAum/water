@@ -28,6 +28,27 @@ const MAX_INJECTIONS := 64
 const WAKE_RATE := 0.16
 ## Foam churned up per second at full speed through the water.
 const WAKE_FOAM_RATE := 0.55
+## A splash's white water (a body dropping in, a jump landing) wells up from
+## where it hit and spreads out over this many seconds - the drain from the
+## inside out played backwards, but quick; poured in all at once it appeared
+## as a finished patch in a single frame.
+const FOAM_GROW_TIME := 0.15
+## The disc it grows over, from and to (x the radius), and how much more foam
+## that takes: many small discs add up to a smaller, fainter patch than one
+## poured in whole. Fitted so the grown patch is as big and white as that one.
+const FOAM_GROW_FROM := 0.3
+const FOAM_GROW_TO := 1.48
+const FOAM_GROW_GAIN := 1.18
+## A splash's foam spreads in a torn ring from where it hit.
+## The simulation only holds how much foam there is, so the surface shader is
+## told where the latest splashes were (the `flowing_water_splash_N` globals)
+## and lays the foam around them. Their centres drift with the current.
+const MAX_SPLASHES := 4
+const SPLASH_LIFE := 8.0
+## Smaller rings (a running stride) have no such ring.
+const SPLASH_MIN_RADIUS := 0.4
+const SPLASH_NAMES: Array[StringName] = [&"flowing_water_splash_0", &"flowing_water_splash_1",
+	&"flowing_water_splash_2", &"flowing_water_splash_3"]
 
 var focus_position := Vector3.ZERO
 
@@ -69,12 +90,24 @@ var _mats: Array[ShaderMaterial] = []
 var _accum := 0.0
 var _awake_time := 0.0
 var _pending_inj: Array[Vector4] = []   # pairs: (x, z, radius, strength), (foam, kernel, 0, 0)
+var _bursts: Array[Vector4] = []        # pairs: (x, z, radius, foam), (age, 0, 0, 0)
+var _burst_clock := 0.0                 # time not yet handed to the bursts
+var _splash_at: Array[Vector3] = []     # centres, per slot
+var _splash_radius := PackedFloat32Array()   # 0 = free slot
+var _splash_age := PackedFloat32Array()
+var _splash_seed := PackedInt32Array()
+var _splash_count := 0
+var _splash_query: RefCounted           # the WaterQuery every slot reuses
 var _active := false
 var _clear_next := false
 
 
 func _ready() -> void:
 	set_process(true)
+	_splash_at.resize(MAX_SPLASHES)
+	_splash_radius.resize(MAX_SPLASHES)
+	_splash_age.resize(MAX_SPLASHES)
+	_splash_seed.resize(MAX_SPLASHES)
 	RenderingServer.global_shader_parameter_set("flowing_water_ripple", _placeholder_tex())
 
 
@@ -111,7 +144,74 @@ func _on_rd_init(gpu: Gpu, ok: bool) -> void:
 
 
 func add_ripple(pos: Vector3, strength: float, radius: float = 0.4, foam: float = 0.0) -> void:
-	_inject(pos.x, pos.z, radius, strength, foam, 0.0)
+	_inject(pos.x, pos.z, radius, strength, 0.0, 0.0)
+	if foam > 0.0 and _n > 0 and _supported:
+		_bursts.append(Vector4(pos.x, pos.z, radius, foam))
+		_bursts.append(Vector4.ZERO)
+		_awake_time = SLEEP_AFTER
+		if radius >= SPLASH_MIN_RADIUS:
+			_add_splash(pos, radius)
+
+
+func _add_splash(pos: Vector3, radius: float) -> void:
+	# a free slot, or the one whose foam is the oldest
+	var slot := 0
+	for i in MAX_SPLASHES:
+		if _splash_radius[i] <= 0.0:
+			slot = i
+			break
+		if _splash_age[i] > _splash_age[slot]:
+			slot = i
+	_splash_at[slot] = pos
+	_splash_radius[slot] = radius
+	_splash_age[slot] = 0.0
+	_splash_count += 1
+	_splash_seed[slot] = _splash_count % 64
+	_publish_splash(slot)
+
+
+func _publish_splash(i: int) -> void:
+	# w: a number that tells the splashes apart x 16, plus the age (s)
+	RenderingServer.global_shader_parameter_set(SPLASH_NAMES[i], Vector4(_splash_at[i].x,
+		_splash_at[i].z, _splash_radius[i], float(_splash_seed[i]) * 16.0 + _splash_age[i]))
+
+
+func _update_splashes(mgr: Node, delta: float) -> void:
+	for i in MAX_SPLASHES:
+		if _splash_radius[i] <= 0.0:
+			continue
+		_splash_age[i] += delta
+		if _splash_age[i] >= SPLASH_LIFE:
+			_splash_radius[i] = 0.0
+		else:
+			_splash_query = mgr.query(_splash_at[i], _splash_query)
+			if _splash_query.valid:
+				var flow: Vector3 = _splash_query.flow
+				_splash_at[i] += Vector3(flow.x, 0.0, flow.z) * delta
+		_publish_splash(i)
+
+
+## Feeds the growing foam patches the time since the last step: each pours in
+## the share of its foam due in that span over a disc that widens as it goes,
+## eased in, so the white shows first and thickest where it hit and creeps
+## outwards.
+func _feed_bursts() -> void:
+	var span := _burst_clock
+	_burst_clock = 0.0
+	var i := 0
+	while i < _bursts.size():
+		var b := _bursts[i]
+		var t0: float = _bursts[i + 1].x / FOAM_GROW_TIME
+		var t1 := minf(t0 + span / FOAM_GROW_TIME, 1.0)
+		var share := smoothstep(0.0, 1.0, t1) - smoothstep(0.0, 1.0, t0)
+		var r := b.z * lerpf(FOAM_GROW_FROM, FOAM_GROW_TO, smoothstep(0.0, 1.0, 0.5 * (t0 + t1)))
+		_inject(b.x, b.y, r, 0.0, b.w * share * FOAM_GROW_GAIN, 0.0)
+		if t1 >= 1.0:
+			_bursts.remove_at(i)
+			_bursts.remove_at(i)
+		else:
+			_bursts[i + 1] = Vector4(t1 * FOAM_GROW_TIME, 0.0, 0.0, 0.0)
+			i += 2
 
 
 ## A body moving through the water (rel_vel: its velocity relative to the
@@ -148,6 +248,7 @@ func _process(delta: float) -> void:
 	var mgr := _manager()
 	if mgr == null:
 		return
+	_update_splashes(mgr, minf(delta, 0.1))
 	var rect: Vector4 = mgr.map_rect()
 	if rect.w < 0.5:
 		_publish_inactive()
@@ -172,8 +273,10 @@ func _process(delta: float) -> void:
 		steps += 1
 	if _accum >= FIXED_DT:
 		_accum = fmod(_accum, FIXED_DT)
+	_burst_clock += minf(delta, 0.1)
 	if steps == 0:
 		return
+	_feed_bursts()
 	var texel := GRID_WORLD_SIZE / float(_n)
 	var new_origin := Vector2(
 		snappedf(focus_position.x - GRID_WORLD_SIZE * 0.5, texel),

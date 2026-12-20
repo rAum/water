@@ -165,6 +165,12 @@ global uniform sampler2D flowing_water_ripple;
 // xy = world origin of the ripple grid (min x, min z), z = world size,
 // w = texels per side (0 = off)
 global uniform vec4 flowing_water_ripple_rect;
+// the latest splashes (RippleSim): xy = centre (world x, z), z = radius of
+// the ring (0 = none), w = 16 x a number that tells them apart + age (s)
+global uniform vec4 flowing_water_splash_0;
+global uniform vec4 flowing_water_splash_1;
+global uniform vec4 flowing_water_splash_2;
+global uniform vec4 flowing_water_splash_3;
 // extra turbidity added to every style at runtime (rain, floods)
 global uniform float flowing_water_turbidity;
 global uniform vec3 flowing_water_storm_color;
@@ -433,4 +439,55 @@ float ripple_foam(vec2 world_xz) {
 	}
 	float border = min(min(uv.x, 1.0 - uv.x), min(uv.y, 1.0 - uv.y));
 	return textureLod(flowing_water_ripple, uv, 0.0).b * smoothstep(0.01, 0.1, border);
+}
+
+// What a splash makes of its foam. Where the body went in the water boils
+// for a moment and then opens up; the foam it throws out gathers in a torn
+// ring that runs outwards and falls apart. The lace in it has no direction
+// of its own, it is only drawn out as it spreads, a little more at the rim.
+// Returns (pattern, density, 1) x the weight of this splash here.
+// gx, gy: the screen derivatives of the world position; n: two slow noises.
+vec3 splash_lace(vec4 s, vec2 world_xz, vec2 n, vec2 gx, vec2 gy) {
+	vec2 p = world_xz - s.xy;
+	float r = length(p);
+	if (s.z <= 0.0 || r > s.z * 3.2) {
+		return vec3(0.0);
+	}
+	float id = floor(s.w / 16.0);
+	float age = s.w - id * 16.0;
+	float w = (1.0 - smoothstep(2.2, 3.2, r / s.z)) * (1.0 - smoothstep(5.0, 8.0, age));
+	// distance from the middle in radii, the circle pushed well out of round
+	float q = r / s.z * (1.0 + n.x * 0.9) + n.y * 0.5;
+	float out_k = 1.0 - exp(-age * 2.6);
+	// the lace spreads with the water: what is drawn at p started nearer in
+	float spread = 1.0 + 0.75 * out_k;
+	vec2 dir = p / max(r, 0.05);
+	float pull = 0.25 * smoothstep(0.5, 1.6, q);
+	vec2 at = (p - dir * r * pull) / spread + n * 0.15 + vec2(id * 0.37, id * 0.61);
+	// two reads across each other: clumps and holes rather than streaks
+#ifdef FLOW_TEXTURES
+	vec4 t1 = textureGrad(flow_streaks_tex, at * 0.5, gx * 0.5 / spread, gy * 0.5 / spread);
+	vec4 t2 = textureGrad(flow_streaks_tex, at.yx * 0.83 + 0.3, gx.yx * 0.83 / spread, gy.yx * 0.83 / spread);
+	float lace = (t1.r + t2.r) * 0.5;
+#else
+	vec4 t1 = textureGrad(noise_tex, at * 0.8, gx * 0.8 / spread, gy * 0.8 / spread);
+	vec4 t2 = textureGrad(noise_tex, at.yx * 1.9 + 0.3, gx.yx * 1.9 / spread, gy.yx * 1.9 / spread);
+	float lace = t1.a * 0.4 + t2.a * 0.25 + t1.b * 0.35;
+#endif
+	// (averaging flattens the contrast: restore it)
+	lace = clamp((lace - 0.5) * 1.35 + 0.5, 0.0, 1.0);
+	float boil = (1.0 - smoothstep(0.25, 1.0, q)) * exp(-age * 1.8);
+	float ring = (q - mix(0.35, 1.45, out_k)) / mix(0.3, 0.55, out_k);
+	float dens = 0.6 + 0.8 * boil + 0.7 * exp(-ring * ring) * exp(-age * 0.45);
+	return vec3(lace, dens, 1.0) * w;
+}
+
+// The foam of the latest splashes: (pattern, density, weight 0-1).
+vec3 splash_foam(vec2 world_xz, vec2 gx, vec2 gy) {
+	vec2 n = textureLod(noise_tex, world_xz * 0.16, 4.0).ba - 0.5;
+	vec3 sum = splash_lace(flowing_water_splash_0, world_xz, n, gx, gy)
+		+ splash_lace(flowing_water_splash_1, world_xz, n, gx, gy)
+		+ splash_lace(flowing_water_splash_2, world_xz, n, gx, gy)
+		+ splash_lace(flowing_water_splash_3, world_xz, n, gx, gy);
+	return vec3(sum.xy / max(sum.z, 1e-3), min(sum.z, 1.0));
 }
