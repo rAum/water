@@ -67,6 +67,22 @@ flowing_water_ripple_rect={
 "type": "vec4",
 "value": Vector4(0, 0, 1, 0)
 }
+flowing_water_splash_0={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+flowing_water_splash_1={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+flowing_water_splash_2={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+flowing_water_splash_3={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
 flowing_water_caustics={
 "type": "float",
 "value": 1.0

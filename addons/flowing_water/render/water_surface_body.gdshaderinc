@@ -648,9 +648,14 @@ void fragment() {
 	// coverage alone left a full-strength patch that sat on still water
 	// (nothing carries it away there) and then vanished at once.
 	// (a walking wake leaves 0.05-0.4 behind the body, its fringe less)
+	vec2 splash_gx = dFdx(v_world.xz);
+	vec2 splash_gy = dFdy(v_world.xz);
 	if (rip_foam > 0.002) {
+		// (a splash spreads its foam its own way)
+		vec3 sp = splash_foam(v_world.xz, splash_gx, splash_gy);
+		pattern = mix(pattern, sp.x, sp.z * smoothstep(0.002, 0.05, rip_foam));
 		float wake_n = clamp(rip_foam * 5.0, 0.0, 1.0);
-		float wake_cover = sqrt(wake_n) * 0.6;
+		float wake_cover = sqrt(wake_n) * 0.6 * mix(1.0, sp.y, sp.z);
 		float wake_lace = clamp((pattern - 0.5) * 2.4 + 0.5, 0.0, 1.0) * mix(0.82, 1.0, smoothstep(0.15, 0.6, wake_n));
 		float wake_fade = smoothstep(0.0, 0.2, wake_n);
 		// a thinning wake dissolves softly: a crisp threshold sweeping through
