@@ -138,6 +138,10 @@ falls are built:
   bursts back up in puffs of spray (most jump a little, a few are thrown
   high and downstream, as fast as the water that lands) that brake hard
   and swell, and mist rises mostly from there and drifts with the wind.
+  A higher fall also sheds fine mist on its way down: a thin veil that
+  comes off water more than a metre below the brink, is carried down and
+  out from the face, then hangs and goes with the wind (`fall_mist` on the
+  river, 0 = none; a 3 m fall has a wisp, a 20 m one a veil).
   Mist and spray are lit (darker in shade, glowing with the sun behind
   them) and fade out within a few metres of the camera, so standing in
   the mist does not put a veil over the screen. Rings keep the pool
@@ -580,6 +584,23 @@ What the water does to stay cheap from afar, and the one setting to make:
   The levels start around 160 m on a 1080p screen (well past the vertex
   waves) and double per level. `rendering/mesh_lod/lod_change/threshold_pixels`
   and `GeometryInstance3D.lod_bias` tune them as for any mesh.
+- **Mesh build at load**: a river's mesh is built when its node enters the
+  tree, not stored in the scene. Plain water (no fall, no junction) is built
+  a row at a time by the engine: a 5.9 km river of 96 cells across (1.2
+  million vertices) takes about 90 ms on an M4 Pro, where it took 2 s.
+  The chunks around a waterfall are built a vertex at a time (30 to 100 ms
+  per fall), so those are kept in a file next to the bake,
+  `<scene>_<node>_water_mesh.res` (about 0.5 to 1 MB per fall), and read
+  instead: the three falls of the cascade example take 3 ms instead of
+  210 ms. The editor writes the file when you bake and again when you save
+  the scene after changing the river or moving a rock near it; ship it
+  with the bake. A file that no longer matches the river (curve, widths,
+  settings, bake) is ignored and the falls are built as before, so a stale
+  file costs time, never a wrong mesh. Two limits: a fall within 14 m of a
+  junction is always built, and in an exported game the file is not
+  checked against rocks moved after the scene was last saved in the
+  editor. Clear the river's `mesh_cache` property to build every time.
+  `WaterRiver.build_progress` can still draw a loading bar during a build.
 - **Pond tiles**: a pond is cut into 48 m tiles, and each tile switches
   to the far shader by its own nearest point, so a lake no longer pays for
   the full shader out to its far shore.
