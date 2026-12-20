@@ -154,6 +154,12 @@ const FILL_REACH := 4.0
 ## to the scene by the Bake button.
 @export var baked_segments: Array[WaterData] = []
 
+## The chunks of the mesh with waterfalls in them, kept on disk so a game
+## does not build them at load. Written next to the bake when it is saved and
+## whenever the scene is saved in the editor; used only while it still matches
+## the river (curve, widths, settings, bake). Clear it to build every time.
+@export var mesh_cache: WaterMeshCache
+
 ## Set when a collider inside the river bounds moved since the last bake.
 var bake_out_of_date := false
 
@@ -164,6 +170,9 @@ var _far_material: ShaderMaterial
 var _seg_mats: Dictionary = {}
 var _chunks: Array[MeshInstance3D] = []
 var _chunk_segments: PackedInt32Array = []
+# per chunk: [s of its first row, s of its last row, whether the mesh cache may
+# hold it, its first foot point, the end of its foot points]
+var _chunk_info: Array = []
 var _dirty := true
 var _spray: Node3D
 var _junction_a: Node = null   # junction at the start, if any
@@ -330,16 +339,19 @@ func _drawn_width(offset: float) -> float:
 		return widths[0]
 	# interpolate by the arc offsets of the control points (cached: see _point_offsets)
 	var offs := _point_offsets()
-	var prev_off := 0.0
-	var prev_w := widths[0]
-	for p in range(1, n):
-		var off := offs[p]
-		if offset <= off or p == n - 1:
-			var t := 0.0 if off <= prev_off else clampf((offset - prev_off) / (off - prev_off), 0.0, 1.0)
-			return lerpf(prev_w, widths[mini(p, widths.size() - 1)], t)
-		prev_off = off
-		prev_w = widths[mini(p, widths.size() - 1)]
-	return widths[widths.size() - 1]
+	var p := n - 1
+	if _point_offsets_sorted:
+		p = clampi(offs.bsearch(offset), 1, n - 1)
+	else:
+		# (a curve that doubles back on itself: its points are not in order)
+		for k in range(1, n):
+			if offset <= offs[k]:
+				p = k
+				break
+	var prev_off := offs[p - 1]
+	var off := offs[p]
+	var t := 0.0 if off <= prev_off else clampf((offset - prev_off) / (off - prev_off), 0.0, 1.0)
+	return lerpf(widths[mini(p - 1, widths.size() - 1)], widths[mini(p, widths.size() - 1)], t)
 
 
 # Arc offset of each control point (the last one is the baked length). Finding one
@@ -350,6 +362,7 @@ func _drawn_width(offset: float) -> float:
 var _point_offsets_cache := PackedFloat64Array()
 var _point_offsets_curve: Curve3D = null
 var _point_offsets_length := -1.0
+var _point_offsets_sorted := true
 
 
 func _point_offsets() -> PackedFloat64Array:
@@ -361,6 +374,11 @@ func _point_offsets() -> PackedFloat64Array:
 		for p in n:
 			_point_offsets_cache[p] = curve.get_closest_offset(curve.get_point_position(p))
 		_point_offsets_cache[n - 1] = length
+		_point_offsets_cache[0] = 0.0
+		_point_offsets_sorted = true
+		for p in range(1, n):
+			if _point_offsets_cache[p] < _point_offsets_cache[p - 1]:
+				_point_offsets_sorted = false
 		_point_offsets_curve = curve
 		_point_offsets_length = length
 	return _point_offsets_cache
@@ -517,6 +535,7 @@ func rebuild_mesh() -> void:
 	_foot_points.clear()
 	_foot_dirs.clear()
 	_chunk_segments = PackedInt32Array()
+	_chunk_info.clear()
 	_lod_dirty = true
 	var mgr := _manager()
 	if mgr != null and mgr.has_method("invalidate_query_grid"):
@@ -532,10 +551,12 @@ func rebuild_mesh() -> void:
 
 	# adaptive row positions: 0.5 m, 0.25 m above 15 % slope, 0.1 m on falls
 	var row_s := PackedFloat32Array()
+	var frames := []           # per row: its frame, when the loop below took one
 	var s := 0.0
 	row_s.append(0.0)
 	while s < length:
 		var f := frame_at(s)
+		frames.append(f)
 		var slope: float = f["slope"]
 		var step := MESH_STEP_FLAT
 		if slope > waterfall_threshold:
@@ -556,12 +577,37 @@ func rebuild_mesh() -> void:
 		row_s.append(s)
 
 	# emit chunks of about 40 m, all sharing one material
+	# A chunk ends where plain water meets the surroundings of a fall or a
+	# junction: plain chunks are built far faster (see _build_plain_chunk), so
+	# the slow kind should hold nothing but what needs it.
+	var plain := PackedByteArray()
+	plain.resize(row_s.size())
+	for n in row_s.size():
+		plain[n] = 1 if _chunk_is_plain(row_s[n], row_s[n]) else 0
+	var cache := _usable_mesh_cache()
 	var chunk_start := 0
 	while chunk_start < row_s.size() - 1:
-		var chunk_end := chunk_start
+		var chunk_end := chunk_start + 1
+		var is_plain := plain[chunk_start] == 1 and plain[chunk_end] == 1
 		while chunk_end < row_s.size() - 1 and row_s[chunk_end] - row_s[chunk_start] < CHUNK_LENGTH:
+			if plain[chunk_end + 1] == 0 if is_plain else plain[chunk_end] == 1:
+				break
 			chunk_end += 1
-		_build_chunk(row_s, chunk_start, chunk_end)
+		var s0 := row_s[chunk_start]
+		var s1 := row_s[chunk_end]
+		var foot0 := _foot_points.size()
+		var cacheable := false
+		if plain_fast_path and is_plain and _chunk_is_plain(s0, s1):
+			_build_plain_chunk(row_s, frames, chunk_start, chunk_end)
+		else:
+			# (not next to a junction: there the mesh depends on the pond too)
+			cacheable = not _near_junction(s0, s1)
+			var cached := cache.find(s0, s1) if cache != null and cacheable else -1
+			if cached >= 0:
+				_add_cached_chunk(cache, cached, _segment_of(s0))
+			else:
+				_build_chunk(row_s, chunk_start, chunk_end)
+		_chunk_info.append([s0, s1, cacheable, foot0, _foot_points.size()])
 		chunk_start = chunk_end
 		if build_progress.is_valid():
 			build_progress.call(float(chunk_end) / float(row_s.size() - 1))
@@ -1140,6 +1186,10 @@ func _build_chunk(row_s: PackedFloat32Array, first: int, last: int) -> void:
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays, [],
 		_chunk_lods(pos, col, flight, row_air, rows, ax, back_idx, cut, state if behind else PackedByteArray()),
 		format)
+	_add_chunk(mesh, _segment_of(row_s[first]))
+
+
+func _add_chunk(mesh: ArrayMesh, seg: int) -> void:
 	var mi := MeshInstance3D.new()
 	mi.mesh = mesh
 	mi.material_override = _material
@@ -1153,7 +1203,346 @@ func _build_chunk(row_s: PackedFloat32Array, first: int, last: int) -> void:
 		mgr.set_draw_range(mi)
 	add_child(mi, false, Node.INTERNAL_MODE_BACK)
 	_chunks.append(mi)
-	_chunk_segments.append(_segment_of(row_s[first]))
+	_chunk_segments.append(seg)
+
+
+# ---------------------------------------------------------- plain chunks --
+# Nearly all of a long river is plain water: no fall, no pool under one, no
+# junction. There every row is a straight line of vertices that share one
+# normal and tangent, and the index buffers depend only on the size of the
+# grid. Such a chunk is built a row at a time by the engine (transforming a
+# template row) instead of a vertex at a time in script: about 20x faster,
+# which is what a river of several kilometres needs at load.
+
+## Off: every chunk takes the general, per-vertex path (for comparing the two).
+static var plain_fast_path := true
+# (rows, columns of vertices) -> [indices, [[stride, kept rows, indices], ...]]
+static var _plain_index_cache: Dictionary = {}
+# columns of vertices -> [row of (-1..1, 0, 0), row of (-1..1, 0), row of (0..1, 0)]
+static var _plain_row_cache: Dictionary = {}
+
+
+## Whether a row from s0 to s1 lies where the ribbon fades into a pond.
+func _near_junction(s0: float, s1: float) -> bool:
+	if _junction_a != null and is_instance_valid(_junction_a) and s0 < JUNCTION_REACH + 0.1:
+		return true
+	return _junction_b != null and is_instance_valid(_junction_b) \
+		and curve.get_baked_length() - s1 < JUNCTION_REACH + 0.1
+
+
+## Whether no row from s0 to s1 has anything to do with a fall or a junction.
+func _chunk_is_plain(s0: float, s1: float) -> bool:
+	if _near_junction(s0, s1):
+		return false
+	if not _falls_valid:
+		_update_falls()
+	for f: Array in _falls:
+		# from where the first column leaves the ground to where the churn of
+		# the pool and the push of the sheet have died out
+		var after := maxf(12.0, _plunge_reach(f) * 4.0) + 0.1
+		if s1 > float(f[0]) - 3.1 and s0 < float(f[1]) + after:
+			return false
+	return true
+
+
+static func _plain_rows(ax: int) -> Array:
+	if not _plain_row_cache.has(ax):
+		var across := PackedVector3Array()
+		var across2 := PackedVector2Array()
+		var u_row := PackedVector2Array()
+		for i in ax:
+			var u := float(i) / float(ax - 1)
+			across.append(Vector3(u * 2.0 - 1.0, 0.0, 0.0))
+			across2.append(Vector2(u * 2.0 - 1.0, 0.0))
+			u_row.append(Vector2(u, 0.0))
+		_plain_row_cache[ax] = [across, across2, u_row]
+	return _plain_row_cache[ax]
+
+
+## Index buffers of a plain grid: the full one and one per distance LOD (see
+## _chunk_lods, whose choices these are for a grid with no special rows).
+static func _plain_indices(rows: int, ax: int) -> Array:
+	var key := Vector2i(rows, ax)
+	if _plain_index_cache.has(key):
+		return _plain_index_cache[key]
+	var idx := PackedInt32Array()
+	idx.resize((rows - 1) * (ax - 1) * 6)
+	var w := 0
+	for r in rows - 1:
+		for i in ax - 1:
+			var a := r * ax + i
+			idx[w] = a
+			idx[w + 1] = a + ax
+			idx[w + 2] = a + 1
+			idx[w + 3] = a + 1
+			idx[w + 4] = a + ax
+			idx[w + 5] = a + ax + 1
+			w += 6
+	var lods := []
+	if rows >= 3 and ax >= 3:
+		for st: int in LOD_STRIDES:
+			if st >= ax - 1 and st >= rows - 1:
+				break
+			var kc := PackedInt32Array()
+			for i in range(0, ax, st):
+				kc.append(i)
+			if kc[kc.size() - 1] != ax - 1:
+				kc.append(ax - 1)
+			var kr := PackedInt32Array()
+			for r in rows:
+				if r == 0 or r == rows - 1 or r % st == 0:
+					kr.append(r)
+			var lod := PackedInt32Array()
+			lod.resize((kr.size() - 1) * (kc.size() - 1) * 6)
+			w = 0
+			for k in kr.size() - 1:
+				for m in kc.size() - 1:
+					var a := kr[k] * ax + kc[m]
+					var b := kr[k] * ax + kc[m + 1]
+					var c := kr[k + 1] * ax + kc[m]
+					var d := kr[k + 1] * ax + kc[m + 1]
+					lod[w] = a
+					lod[w + 1] = c
+					lod[w + 2] = b
+					lod[w + 3] = b
+					lod[w + 4] = c
+					lod[w + 5] = d
+					w += 6
+			lods.append([st, kr, lod])
+	_plain_index_cache[key] = [idx, lods]
+	return _plain_index_cache[key]
+
+
+func _build_plain_chunk(row_s: PackedFloat32Array, frames: Array, first: int, last: int) -> void:
+	var ax := cells_across + 1
+	var rows := last - first + 1
+	var templates := _plain_rows(ax)
+	var across: PackedVector3Array = templates[0]
+	var across2: PackedVector2Array = templates[1]
+	var u_row: PackedVector2Array = templates[2]
+	var behind := _pool_behind()
+	var pos := PackedVector3Array()
+	var nrm := PackedVector3Array()
+	var tan4 := PackedVector4Array()
+	var uv := PackedVector2Array()
+	var uv2 := PackedVector2Array()
+	var row_nrm := PackedVector3Array()
+	row_nrm.resize(ax)
+	var row_tan := PackedVector4Array()
+	row_tan.resize(ax)
+	for n in range(first, last + 1):
+		var s := row_s[n]
+		var f: Dictionary
+		# (the rows shared with the chunks before and after are taken exactly as
+		# the general path takes them, so the two never differ along a seam)
+		if not behind and n < frames.size() and n != first and n != last:
+			f = frames[n]
+		else:
+			f = frame_at(s + (0.002 if behind else 0.0))
+		var c: Vector3 = f["pos"]
+		var side: Vector3 = f["side"]
+		var dir: Vector3 = f["dir"]
+		var hw: float = f["half_width"] + MARGIN
+		var seg := _segment_of(s)
+		var seg_range := _segment_range(seg)
+		var v := (s - seg_range.x) / maxf(seg_range.y - seg_range.x, 0.001)
+		var t3 := (dir + Vector3.DOWN * float(f["slope"])).normalized()
+		var n3 := side.cross(t3).normalized()
+		if n3.y < 0.0:
+			n3 = -n3
+		pos.append_array(Transform3D(Basis(side * hw, Vector3.UP, dir), c) * across)
+		row_nrm.fill(n3)
+		nrm.append_array(row_nrm)
+		row_tan.fill(Vector4(t3.x, t3.y, t3.z, 1.0))
+		tan4.append_array(row_tan)
+		uv.append_array(Transform2D(Vector2.RIGHT, Vector2.DOWN, Vector2(0.0, v)) * u_row)
+		uv2.append_array(Transform2D(Vector2(hw, 0.0), Vector2.DOWN, Vector2(0.0, s)) * across2)
+	var count := ax * rows
+	var col := PackedColorArray()
+	col.resize(count)
+	col.fill(Color(1.0, 0.0, 0.0))
+	# (no time of flight, the brink speed, nothing fallen, no plunge)
+	var flight4 := PackedVector4Array()
+	flight4.resize(count)
+	flight4.fill(Vector4(0.0, _brink_speed(), 0.0, 0.0))
+	var indices := _plain_indices(rows, ax)
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = pos
+	arrays[Mesh.ARRAY_NORMAL] = nrm
+	arrays[Mesh.ARRAY_TANGENT] = tan4.to_byte_array().to_float32_array()
+	arrays[Mesh.ARRAY_TEX_UV] = uv
+	arrays[Mesh.ARRAY_TEX_UV2] = uv2
+	arrays[Mesh.ARRAY_COLOR] = col
+	arrays[Mesh.ARRAY_CUSTOM0] = flight4.to_byte_array().to_float32_array()
+	arrays[Mesh.ARRAY_INDEX] = indices[0]
+	var format := Mesh.ARRAY_CUSTOM_RGBA_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT
+	if fall_volume != 0:
+		var volume := PackedFloat32Array()
+		volume.resize(count * 4)
+		arrays[Mesh.ARRAY_CUSTOM1] = volume
+		format |= Mesh.ARRAY_CUSTOM_RGBA_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM1_SHIFT
+	# The error of each LOD: the furthest a dropped vertex lies from the coarse
+	# surface. Rows are straight, so a dropped column loses nothing; along a
+	# dropped row the distance changes linearly, and is largest at one end.
+	var lods := {}
+	var prev_key := 0.0
+	for lod: Array in indices[1]:
+		var kr: PackedInt32Array = lod[1]
+		var err := 0.0
+		for k in kr.size() - 1:
+			var r0 := kr[k]
+			var r1 := kr[k + 1]
+			if r1 - r0 < 2:
+				continue
+			var a0 := pos[r0 * ax]
+			var a1 := pos[r1 * ax]
+			var b0 := pos[r0 * ax + ax - 1]
+			var b1 := pos[r1 * ax + ax - 1]
+			for r in range(r0 + 1, r1):
+				var tr := float(r - r0) / float(r1 - r0)
+				err = maxf(err, maxf(pos[r * ax].distance_to(a0.lerp(a1, tr)),
+					pos[r * ax + ax - 1].distance_to(b0.lerp(b1, tr))))
+		var key := maxf(maxf(err, LOD_ERROR_FLOOR * float(lod[0])), prev_key * 1.05 + 0.001)
+		lods[key] = lod[2]
+		prev_key = key
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays, [], lods, format)
+	_add_chunk(mesh, _segment_of(row_s[first]))
+
+
+# ------------------------------------------------------------ mesh cache --
+# The chunks around a waterfall are built a vertex at a time, with raycasts
+# and the flow over the brink: tens of milliseconds each. They are kept in a
+# file (mesh_cache) and taken from it while the river is still what it was
+# when the file was written. Plain chunks are never cached: building one is
+# faster than reading it.
+
+## Bump when the mesh a river builds from the same inputs changes.
+const MESH_CACHE_VERSION := 1
+## Off: the cache is never read (for comparing a cached river with a built one).
+static var use_mesh_cache := true
+# properties that do not shape the mesh
+const _MESH_SIGNATURE_SKIP: Array[StringName] = [&"style", &"debug_view", &"baked_segments", &"mesh_cache",
+	&"bank_wet_decals", &"snap_surface_height"]
+
+
+## Hash of everything a chunk of the mesh is built from, except the colliders
+## around it: the curve, every stored property of the river (one added later
+## counts without being listed here), and which bake it is.
+func _mesh_signature() -> int:
+	var parts := [MESH_CACHE_VERSION, CHUNK_LENGTH, ROW_STEP, MARGIN, SEGMENT_LENGTH,
+		MESH_STEP_FLAT, MESH_STEP_STEEP, MESH_STEP_FALL, STEEP_SLOPE, LOD_STRIDES, LOD_ERROR_FLOOR]
+	if curve != null:
+		parts.append_array([curve.bake_interval, curve.closed, curve.up_vector_enabled, curve.point_count])
+		for p in curve.point_count:
+			parts.append_array([curve.get_point_position(p), curve.get_point_in(p),
+				curve.get_point_out(p), curve.get_point_tilt(p)])
+	for prop: Dictionary in get_property_list():
+		var usage: int = prop["usage"]
+		if not (usage & PROPERTY_USAGE_SCRIPT_VARIABLE) or not (usage & PROPERTY_USAGE_STORAGE) \
+				or _MESH_SIGNATURE_SKIP.has(StringName(prop["name"])):
+			continue
+		var value = get(prop["name"])
+		if value is Object:
+			continue
+		parts.append(prop["name"])
+		parts.append(value)
+	for data in baked_segments:
+		if data == null:
+			parts.append(0)
+		else:
+			parts.append_array([data.baked_at, data.scene_hash, data.rows, data.cells_across,
+				data.discharge, data.total_drop, data.row_fill])
+	return parts.hash()
+
+
+func _usable_mesh_cache() -> WaterMeshCache:
+	if not use_mesh_cache or mesh_cache == null or not mesh_cache.is_whole() \
+			or mesh_cache.signature != _mesh_signature():
+		return null
+	return mesh_cache
+
+
+func _add_cached_chunk(cache: WaterMeshCache, n: int, seg: int) -> void:
+	_add_chunk(cache.meshes[n], seg)
+	var gt := global_transform if is_inside_tree() else transform
+	var at := 0
+	for k in n:
+		at += cache.foot_counts[k]
+	for k in range(at, at + cache.foot_counts[n]):
+		var d := cache.foot_dirs[k]
+		var dq := gt.basis * Vector3(d.x, 0.0, d.z)
+		dq = Vector3(dq.x, 0.0, dq.z).normalized()
+		_foot_points.append(gt * cache.foot_points[k])
+		_foot_dirs.append(Vector3(dq.x, d.y, dq.z))
+
+
+## The slow chunks of the mesh as it stands, for saving; null when the river
+## has none (no fall).
+func make_mesh_cache() -> WaterMeshCache:
+	var out := WaterMeshCache.new()
+	var gt := global_transform if is_inside_tree() else transform
+	var inv := gt.affine_inverse()
+	for n in mini(_chunks.size(), _chunk_info.size()):
+		var info: Array = _chunk_info[n]
+		if not info[2] or not is_instance_valid(_chunks[n]):
+			continue
+		out.meshes.append(_chunks[n].mesh as ArrayMesh)
+		out.spans.append(Vector2(info[0], info[1]))
+		out.foot_counts.append(int(info[4]) - int(info[3]))
+		for k in range(int(info[3]), int(info[4])):
+			var d := _foot_dirs[k]
+			var dl := inv.basis * Vector3(d.x, 0.0, d.z)
+			dl = Vector3(dl.x, 0.0, dl.z).normalized()
+			out.foot_points.append(inv * _foot_points[k])
+			out.foot_dirs.append(Vector3(dl.x, d.y, dl.z))
+	if out.meshes.is_empty():
+		return null
+	out.signature = _mesh_signature()
+	out.collider_hash = _collider_hash() if is_inside_tree() else 0
+	return out
+
+
+## Where the mesh cache of this river goes: next to its bake. Empty when the
+## bake is not in files of its own (then there is no cache).
+func _mesh_cache_path() -> String:
+	if baked_segments.is_empty() or baked_segments[0] == null:
+		return ""
+	var path := baked_segments[0].resource_path
+	if path == "" or path.contains("::"):
+		return ""
+	if path.ends_with("_water_0.res"):
+		return path.trim_suffix("_0.res") + "_mesh.res"
+	return path.get_basename() + "_mesh.res"
+
+
+## Writes the mesh cache if it no longer matches the river (or `force`).
+## Called when the bake is saved and when the editor saves the scene.
+func refresh_mesh_cache(force := false) -> void:
+	var path := _mesh_cache_path()
+	if path == "" or not is_inside_tree() or curve == null or curve.get_baked_length() < 1.0:
+		return
+	for data in baked_segments:
+		if data != null and not data.is_resident():
+			return
+	if not force and mesh_cache != null and mesh_cache.is_whole() \
+			and mesh_cache.signature == _mesh_signature() and mesh_cache.collider_hash == _collider_hash():
+		return
+	# from a fresh build: a rock may have moved since the chunks were made
+	mesh_cache = null
+	rebuild_mesh()
+	var cache := make_mesh_cache()
+	if cache == null:
+		return
+	cache.take_over_path(path)
+	if ResourceSaver.save(cache, path) == OK:
+		mesh_cache = cache
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_EDITOR_PRE_SAVE and Engine.is_editor_hint() and is_node_ready():
+		refresh_mesh_cache()
 
 
 ## Column/row strides of the distance LODs, and the smallest error each one
@@ -2333,6 +2722,8 @@ func finalize_bake(datas: Array) -> void:
 		data.build_textures()
 		baked_segments.append(data)
 	bake_out_of_date = false
+	# (the chunks kept on disk were shaped by the old bake)
+	mesh_cache = null
 	rebuild_mesh()
 	_remember_scene_hash()
 	_bind_baked_textures()
@@ -2385,6 +2776,7 @@ func save_baked_data(base_path: String = "") -> void:
 		var path := base_path + "_water_%d.res" % seg
 		data.take_over_path(path)
 		ResourceSaver.save(data, path, ResourceSaver.FLAG_COMPRESS)
+	refresh_mesh_cache(true)
 
 
 # ---------------------------------------------------------------- freshness --
