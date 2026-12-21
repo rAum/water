@@ -10,11 +10,14 @@ extends Node
 ## river plane lies within range. Zero GPU cost for non-NEXTGEN scenes.
 
 const MIRROR_WATER_LAYER := 1 << 19 # layer 20: visible to main_cam, hidden from mirror_cam
-const MIN_WIDTH := 320
-const MAX_WIDTH := 960
+const MIRROR_SKIP_LAYER := 1 << 18  # layer 19: small shore details skipped in reflection pass
+const MIN_WIDTH := 256
+const MAX_WIDTH := 480
 const MAX_POND_DIST := 120.0
 const MAX_RIVER_DIST := 240.0
 const MAX_RIVER_SLOPE := 0.30 # max |dy| over 6 m sample span (gentle meandering rivers only)
+const TAG_REFRESH_INTERVAL := 0.5
+const RIVER_PLANE_INTERVAL := 0.15
 
 var _vp: SubViewport
 var _cam: Camera3D
@@ -23,6 +26,12 @@ var _src_env: Environment
 var _active := false
 var _last_plane_y := 0.0
 var _water_meshes: Array[MeshInstance3D] = []
+var _tagged_ids: Dictionary = {}
+var _last_registry_count := -1
+var _tag_accum := 0.0
+var _plane_accum := 0.0
+var _last_plane_cam := Vector3.INF
+var _cached_plane := {"valid": false, "y": 0.0}
 
 static var _fallback_tex: ImageTexture
 
@@ -37,11 +46,13 @@ func _ensure_viewport() -> void:
 	_vp = SubViewport.new()
 	_vp.name = "NextgenMirrorViewport"
 	_vp.use_hdr_2d = true
+	_vp.use_debanding = false
+	_vp.scaling_3d_scale = 1.0
 	_vp.msaa_3d = Viewport.MSAA_DISABLED
 	_vp.screen_space_aa = Viewport.SCREEN_SPACE_AA_DISABLED
 	_vp.positional_shadow_atlas_size = 0
 	_vp.render_target_update_mode = SubViewport.UPDATE_DISABLED
-	_vp.size = Vector2i(640, 360)
+	_vp.size = Vector2i(480, 270)
 	add_child(_vp)
 
 	_cam = Camera3D.new()
@@ -64,7 +75,15 @@ func update_mirror(
 		deactivate()
 		return
 
-	var plane_info := _pick_reflection_plane(main_cam, bodies)
+	var dt := get_process_delta_time()
+	_plane_accum += dt
+	var cam_moved := main_cam.global_position.distance_squared_to(_last_plane_cam) > 16.0
+	var plane_info: Dictionary
+	if not _active or cam_moved or _plane_accum >= RIVER_PLANE_INTERVAL:
+		_plane_accum = 0.0
+		_last_plane_cam = main_cam.global_position
+		_cached_plane = _pick_reflection_plane(main_cam, bodies)
+	plane_info = _cached_plane
 	if not bool(plane_info["valid"]):
 		deactivate()
 		return
@@ -74,14 +93,20 @@ func update_mirror(
 		deactivate()
 		return
 
+	var was_inactive := not _active
 	_ensure_viewport()
 	_active = true
 	_last_plane_y = plane_y
 
-	# Hide water meshes from mirror_cam while keeping them visible to main_cam
-	_tag_water_meshes(bodies, junctions)
+	# Hide water meshes from mirror_cam in O(N), refreshed periodically or on registry change
+	_tag_accum += dt
+	var reg_count := bodies.size() + junctions.size()
+	if was_inactive or reg_count != _last_registry_count or _tag_accum >= TAG_REFRESH_INTERVAL:
+		_tag_accum = 0.0
+		_last_registry_count = reg_count
+		_tag_water_meshes(bodies, junctions)
 
-	# Match main viewport aspect at half resolution (clamped 320..960 wide)
+	# Match main viewport aspect capped at 480 px wide for crisp, fast reflections
 	var main_vp := main_cam.get_viewport()
 	var win_sz := Vector2i(1280, 720)
 	if main_vp != null:
@@ -89,7 +114,7 @@ func update_mirror(
 		if r.x > 8.0 and r.y > 8.0:
 			win_sz = Vector2i(int(r.x), int(r.y))
 	var mw := clampi(win_sz.x / 2, MIN_WIDTH, MAX_WIDTH)
-	var mh := maxi(180, int(round(float(mw) * float(win_sz.y) / maxf(float(win_sz.x), 1.0))))
+	var mh := maxi(160, int(round(float(mw) * float(win_sz.y) / maxf(float(win_sz.x), 1.0))))
 	if _vp.size != Vector2i(mw, mh):
 		_vp.size = Vector2i(mw, mh)
 
@@ -103,12 +128,12 @@ func update_mirror(
 
 	_cam.fov = main_cam.fov
 	_cam.near = main_cam.near
-	_cam.far = main_cam.far
+	_cam.far = minf(main_cam.far, 1100.0)
 	_cam.keep_aspect = main_cam.keep_aspect
 	_cam.projection = main_cam.projection
 	if _cam.projection == Camera3D.PROJECTION_ORTHOGONAL:
 		_cam.size = main_cam.size
-	_cam.cull_mask = main_cam.cull_mask & ~MIRROR_WATER_LAYER
+	_cam.cull_mask = main_cam.cull_mask & ~(MIRROR_WATER_LAYER | MIRROR_SKIP_LAYER)
 
 	# Clone environment without tonemapping / expensive screen-space FX so the
 	# HDR reflection viewport outputs clean linear HDR light.
@@ -155,6 +180,7 @@ func restore_body(body: Node3D) -> void:
 
 func _tag_water_meshes(bodies: Array[Node3D], junctions: Array[Node3D]) -> void:
 	var kept: Array[MeshInstance3D] = []
+	var new_ids: Dictionary = {}
 	for group in [bodies, junctions]:
 		for body in group:
 			if body == null or not is_instance_valid(body):
@@ -165,11 +191,12 @@ func _tag_water_meshes(bodies: Array[Node3D], junctions: Array[Node3D]) -> void:
 					if mi.layers != MIRROR_WATER_LAYER:
 						mi.layers = MIRROR_WATER_LAYER
 					kept.append(mi)
-	# Restore any previously tagged mesh that left the registry
+					new_ids[mi.get_instance_id()] = true
 	for old in _water_meshes:
-		if is_instance_valid(old) and not kept.has(old) and old.layers == MIRROR_WATER_LAYER:
+		if is_instance_valid(old) and not new_ids.has(old.get_instance_id()) and old.layers == MIRROR_WATER_LAYER:
 			old.layers = 1
 	_water_meshes = kept
+	_tagged_ids = new_ids
 
 
 func _restore_water_meshes() -> void:
@@ -177,6 +204,8 @@ func _restore_water_meshes() -> void:
 		if is_instance_valid(mi) and mi.layers == MIRROR_WATER_LAYER:
 			mi.layers = 1
 	_water_meshes.clear()
+	_tagged_ids.clear()
+	_last_registry_count = -1
 
 
 func _pick_reflection_plane(main_cam: Camera3D, bodies: Array[Node3D]) -> Dictionary:

@@ -11,9 +11,11 @@ extends Node3D
 const RIVER_LENGTH := 4998.0
 const VALLEY_DROP := 2.5
 const HALF_WIDTH_BASE := 45.0
-const CORRIDOR_HALF_EXTENT := 190.0
+const CORRIDOR_HALF_EXTENT := 420.0
 const CHUNK_LEN := 1000.0
 const STEP_S := 12.5
+const LANDMARK_CHUNKS := 10
+const MIRROR_SKIP_LAYER := 1 << 18 # layer 19: skipped in planar reflection pass
 const BAKE_DATA_DIR := "res://examples/data"
 const BAKE_PREFIX := "10_great_river_5km_water_"
 
@@ -57,6 +59,12 @@ func _ready() -> void:
 
 func get_river() -> WaterRiver:
 	return _river
+
+
+func _exit_tree() -> void:
+	var mgr := get_tree().root.get_node_or_null("WaterManager")
+	if mgr != null:
+		mgr.draw_distance = 0.0
 
 
 func _curve_point_xz(s_norm: float) -> Vector2:
@@ -123,14 +131,19 @@ static func _bed_offset(s: float, d: float, hw: float) -> float:
 		var depth := d_shallow * w_shallow + d_meander * w_meander + d_canyon * w_canyon + d_delta * w_delta
 		return -depth
 
-	# Above waterline: natural rolling hills and stratified 55-75 m canyon cliffs (plateaued)
+	# Above waterline: irregular rolling valley hills and craggy stratified 55-75 m canyon cliffs
+	# tapering down at the far edges so distant ridges blend softly into atmospheric haze.
 	var bank_dist := absf(d) - hw
-	var hill_base := 26.0 * (1.0 - exp(-bank_dist / 58.0)) + bank_dist * 0.08
-	var cliff_rise := 48.0 * (1.0 - exp(-bank_dist / 22.0))
-	var strata := sin(s * 0.017 + bank_dist * 0.09) * 3.8 + cos(s * 0.041 - bank_dist * 0.17) * 1.9
-	var canyon_cliff := w_canyon * (cliff_rise + strata * smoothstep(2.0, 14.0, bank_dist))
-	var ridge_n := (n1 * 3.2 + n2 * 1.2) * smoothstep(2.0, 24.0, bank_dist)
-	return hill_base + canyon_cliff + ridge_n
+	var hill_base := 28.0 * (1.0 - exp(-bank_dist / 64.0)) + bank_dist * 0.04
+	var cliff_rise := 52.0 * (1.0 - exp(-bank_dist / 24.0))
+	var crag := sin(s * 0.017 + bank_dist * 0.085) * 4.5 \
+		+ cos(s * 0.039 - bank_dist * 0.16) * 2.4 \
+		+ sin(s * 0.083 + d * 0.047) * 1.3
+	var gully := (sin(s * 0.009 + signf(d) * 1.7) * 0.5 + 0.5) * 14.0 * smoothstep(10.0, 95.0, bank_dist)
+	var canyon_cliff := w_canyon * (cliff_rise + crag * smoothstep(2.0, 14.0, bank_dist))
+	var outer_taper := 1.0 - 0.55 * smoothstep(210.0, CORRIDOR_HALF_EXTENT, bank_dist)
+	var ridge_n := (n1 * 5.2 + n2 * 2.1 + gully) * smoothstep(2.0, 26.0, bank_dist)
+	return (hill_base + canyon_cliff + ridge_n) * outer_taper
 
 
 func _build_scene() -> void:
@@ -150,7 +163,7 @@ func _build_scene() -> void:
 	var scale_xz := RIVER_LENGTH / maxf(cum_len[N_CTRL - 1], 1.0)
 
 	var curve := Curve3D.new()
-	curve.bake_interval = 2.0
+	curve.bake_interval = 10.0
 	var widths := PackedFloat32Array()
 	widths.resize(N_CTRL)
 	for i in N_CTRL:
@@ -179,40 +192,46 @@ func _build_scene() -> void:
 
 	var sun := DirectionalLight3D.new()
 	sun.name = "Sun"
-	sun.rotation_degrees = Vector3(-34.0, 42.0, 0.0)
-	sun.light_color = Color(1.0, 0.96, 0.89)
+	sun.rotation_degrees = Vector3(-24.0, 48.0, 0.0)
+	sun.light_color = Color(1.0, 0.95, 0.87)
 	sun.light_energy = 1.65
 	sun.light_angular_distance = 0.55
 	sun.shadow_enabled = true
 	sun.shadow_blur = 1.3
-	sun.directional_shadow_max_distance = 320.0
+	sun.directional_shadow_max_distance = 220.0
 	add_child(sun)
 
-	# 3. WaterRiver node (NEXTGEN v3 by default, 5 x 1 km segments)
+	var mgr := get_tree().root.get_node_or_null("WaterManager")
+	if mgr != null:
+		mgr.draw_distance = 2800.0
+
+	# 3. WaterRiver node (NEXTGEN by default, 5 x 1 km segments, realistic 220 m3/s flow)
 	_river = WaterRiver.new()
 	_river.name = "River"
 	_river.curve = curve
 	_river.widths = widths
-	_river.discharge = 950.0
+	_river.discharge = 220.0
 	_river.cells_across = 48
 	_river.bake_row_step = 2.0
 	_river.max_bake_depth = 38.0
 	_river.fill_to_banks = false
 	_river.waterfall_threshold = 0.8
-	_river.eddies = 0.6
+	_river.eddies = 0.55
 
 	var base_style: WaterStyle = load("res://addons/flowing_water/styles/clear_mountain.tres")
 	var st := base_style.duplicate() as WaterStyle
 	st.shader_variant = WaterStyle.Variant.NEXTGEN
-	st.clarity = 0.88
-	st.absorption = Color(0.32, 0.12, 0.078)
-	st.scatter_color = Color(0.008, 0.036, 0.052)
+	st.clarity = 0.90
+	st.turbidity = 0.0
+	st.sediment_color = Color(0.16, 0.14, 0.10)
+	st.absorption = Color(0.38, 0.14, 0.085)
+	st.scatter_color = Color(0.008, 0.032, 0.048)
 	st.caustics_strength = 1.25
 	st.caustics_size = 2.0
-	st.standing_wave_height = 0.14
+	st.standing_wave_height = 0.12
 	st.detail_at_rest = 0.42
 	st.detail_at_speed = 0.85
-	st.foam_amount = 0.85
+	st.foam_amount = 0.75
 	st.nextgen_glitter_strength = 1.15
 	st.nextgen_subsurface_scatter = 1.0
 	st.nextgen_roller_strength = 0.65
@@ -324,9 +343,9 @@ func _build_terrain(curve: Curve3D) -> void:
 				pos[k] = wp
 				uv[k] = Vector2(d * 0.08, s * 0.08)
 
-				# terrain.gdshader: COLOR.r = pebble bar, COLOR.g = silt, COLOR.b = forest floor
-				var bar := 1.0 - smoothstep(-1.5, 4.5, dy)
-				var forest := smoothstep(3.5, 16.0, dy)
+				# terrain.gdshader: keep pebbles strictly on bed/waterline, forest floor on hills
+				var bar := 1.0 - smoothstep(-1.5, 2.2, dy)
+				var forest := smoothstep(2.0, 10.0, dy)
 				col[k] = Color(bar, 0.0, forest, 1.0)
 
 		for j in n_rows - 1:
@@ -398,18 +417,22 @@ func _build_landmarks(curve: Curve3D) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 509030
 	var total_len := curve.get_baked_length()
+	var chunk_span := total_len / float(LANDMARK_CHUNKS)
 
-	# Conifers along banks & valley slopes (1,500 trees for real human-scale perspective)
+	# Conifers split into 10 spatial MultiMesh chunks for frustum culling + range fade
 	var tree_mesh: Mesh = load("res://examples/shared/conifer.res")
 	var tree_mat: Material = load("res://examples/shared/tree_material.tres")
-	var tree_xforms: Array[Transform3D] = []
+	var tree_buckets: Array = []
+	tree_buckets.resize(LANDMARK_CHUNKS)
+	for c in LANDMARK_CHUNKS:
+		tree_buckets[c] = [] as Array[Transform3D]
 	for _i in 1550:
 		var s := rng.randf_range(0.0, total_len)
 		var f := _river.frame_at(s)
 		var hw := _half_width_at(s)
 		var wy := _water_y_at(s)
 		var side_sgn := -1.0 if rng.randf() < 0.5 else 1.0
-		var bank_off := rng.randf_range(6.0, 145.0)
+		var bank_off := rng.randf_range(6.0, 185.0)
 		var d := side_sgn * (hw + bank_off)
 		var dy := _bed_offset(s, d, hw)
 		var dy2 := _bed_offset(s, d + side_sgn * 3.0, hw)
@@ -419,24 +442,40 @@ func _build_landmarks(curve: Curve3D) -> void:
 		var side: Vector3 = f["side"]
 		var sc := rng.randf_range(0.85, 1.95)
 		var b := Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3(sc, sc * rng.randf_range(0.9, 1.2), sc))
-		tree_xforms.append(Transform3D(b, Vector3(c_pos.x + side.x * d, wy + dy - 0.35, c_pos.z + side.z * d)))
+		var ci := clampi(int(s / chunk_span), 0, LANDMARK_CHUNKS - 1)
+		(tree_buckets[ci] as Array[Transform3D]).append(
+			Transform3D(b, Vector3(c_pos.x + side.x * d, wy + dy - 0.35, c_pos.z + side.z * d))
+		)
 
-	var t_mm := MultiMesh.new()
-	t_mm.transform_format = MultiMesh.TRANSFORM_3D
-	t_mm.mesh = tree_mesh
-	t_mm.instance_count = tree_xforms.size()
-	for i in tree_xforms.size():
-		t_mm.set_instance_transform(i, tree_xforms[i])
-	var t_mmi := MultiMeshInstance3D.new()
-	t_mmi.name = "ValleyConifers"
-	t_mmi.multimesh = t_mm
-	t_mmi.material_override = tree_mat
-	t_mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
-	add_child(t_mmi)
+	var trees_root := Node3D.new()
+	trees_root.name = "ValleyConifers"
+	add_child(trees_root)
+	for ci in LANDMARK_CHUNKS:
+		var bucket: Array[Transform3D] = tree_buckets[ci]
+		if bucket.is_empty():
+			continue
+		var t_mm := MultiMesh.new()
+		t_mm.transform_format = MultiMesh.TRANSFORM_3D
+		t_mm.mesh = tree_mesh
+		t_mm.instance_count = bucket.size()
+		for i in bucket.size():
+			t_mm.set_instance_transform(i, bucket[i])
+		var t_mmi := MultiMeshInstance3D.new()
+		t_mmi.name = "Conifers_%d" % ci
+		t_mmi.multimesh = t_mm
+		t_mmi.material_override = tree_mat
+		t_mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+		t_mmi.visibility_range_end = 1400.0
+		t_mmi.visibility_range_end_margin = 180.0
+		t_mmi.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
+		trees_root.add_child(t_mmi)
 
-	# Mossy shoreline & canyon boulders
+	# Shore & canyon boulders split into 10 chunks, skipped in planar mirror pass (layer 19)
 	var rock_mesh: Mesh = load("res://examples/shared/rocks/rock_08.res")
-	var rock_xforms: Array[Transform3D] = []
+	var rock_buckets: Array = []
+	rock_buckets.resize(LANDMARK_CHUNKS)
+	for c in LANDMARK_CHUNKS:
+		rock_buckets[c] = [] as Array[Transform3D]
 	for _i in 460:
 		var s := rng.randf_range(0.0, total_len)
 		var f := _river.frame_at(s)
@@ -449,19 +488,33 @@ func _build_landmarks(curve: Curve3D) -> void:
 		var side: Vector3 = f["side"]
 		var sc := rng.randf_range(1.0, 3.8)
 		var b := Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3(sc * rng.randf_range(0.8, 1.3), sc * rng.randf_range(0.5, 0.9), sc))
-		rock_xforms.append(Transform3D(b, Vector3(c_pos.x + side.x * d, wy + dy - 0.35 * sc, c_pos.z + side.z * d)))
+		var ci := clampi(int(s / chunk_span), 0, LANDMARK_CHUNKS - 1)
+		(rock_buckets[ci] as Array[Transform3D]).append(
+			Transform3D(b, Vector3(c_pos.x + side.x * d, wy + dy - 0.35 * sc, c_pos.z + side.z * d))
+		)
 
-	var r_mm := MultiMesh.new()
-	r_mm.transform_format = MultiMesh.TRANSFORM_3D
-	r_mm.mesh = rock_mesh
-	r_mm.instance_count = rock_xforms.size()
-	for i in rock_xforms.size():
-		r_mm.set_instance_transform(i, rock_xforms[i])
-	var r_mmi := MultiMeshInstance3D.new()
-	r_mmi.name = "ValleyBoulders"
-	r_mmi.multimesh = r_mm
-	r_mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
-	add_child(r_mmi)
+	var rocks_root := Node3D.new()
+	rocks_root.name = "ValleyBoulders"
+	add_child(rocks_root)
+	for ci in LANDMARK_CHUNKS:
+		var rbucket: Array[Transform3D] = rock_buckets[ci]
+		if rbucket.is_empty():
+			continue
+		var r_mm := MultiMesh.new()
+		r_mm.transform_format = MultiMesh.TRANSFORM_3D
+		r_mm.mesh = rock_mesh
+		r_mm.instance_count = rbucket.size()
+		for i in rbucket.size():
+			r_mm.set_instance_transform(i, rbucket[i])
+		var r_mmi := MultiMeshInstance3D.new()
+		r_mmi.name = "Boulders_%d" % ci
+		r_mmi.multimesh = r_mm
+		r_mmi.layers = MIRROR_SKIP_LAYER
+		r_mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+		r_mmi.visibility_range_end = 550.0
+		r_mmi.visibility_range_end_margin = 80.0
+		r_mmi.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
+		rocks_root.add_child(r_mmi)
 
 
 func _build_logs(curve: Curve3D) -> void:

@@ -1118,8 +1118,19 @@ void fragment() {
 	// turbid water blurs what is behind it: read a lower mip
 	float blur_lod = clamp((1.0 - t_sed) * 5.0 + thickness * (1.0 - s_clarity) * 2.0 + aer * 2.5, 0.0, 5.0);
 	vec3 scene_refr = SCREEN_TO_LINEAR(textureLod(screen_tex, ruv, blur_lod).rgb);
+#ifdef NEXTGEN
+	// Blend smoothly into the exact far-LOD deep-water colour before ~140 m switch
+	float s_far_abyss = mix(1.0, 0.16, smoothstep(2.0, 22.0, baked_depth) * t_sed);
+	vec3 s_far_bed = mix(s_scatter * s_far_abyss, s_sediment * mix(1.0, 0.45, smoothstep(4.0, 25.0, baked_depth)), 1.0 - t_sed);
+	scene_refr = mix(scene_refr, s_far_bed, smoothstep(65.0, 125.0, dist));
+#endif
+#else
+#ifdef NEXTGEN
+	float s_far_abyss = mix(1.0, 0.16, smoothstep(2.0, 22.0, baked_depth) * t_sed);
+	vec3 scene_refr = mix(s_scatter * s_far_abyss, s_sediment * mix(1.0, 0.45, smoothstep(4.0, 25.0, baked_depth)), 1.0 - t_sed);
 #else
 	vec3 scene_refr = s_scatter;
+#endif
 #endif
 
 	// --- debug views -------------------------------------------------------------
@@ -1427,7 +1438,7 @@ void fragment() {
 		vec3 s_albedo, s_emission;
 		nextgen_two_segment_optics(s_absorption, s_scatter, s_sediment, s_clarity,
 			t_sed, thickness, s_drop, aer, scene_refr, n_world, view_dir, s_sun_l,
-			s_nextgen_scatter, fresnel, s_albedo, s_emission);
+			s_nextgen_scatter, fresnel, dist, s_albedo, s_emission);
 		albedo = s_albedo;
 		emission = s_emission;
 		if (!from_below && v_fall_t < 0.001) {
@@ -1605,7 +1616,7 @@ void fragment() {
 #endif
 #ifdef NEXTGEN
 			float plane_match = flowing_water_mirror_plane.w
-				* (1.0 - smoothstep(0.35, 1.50, abs(v_world.y - flowing_water_mirror_plane.y)));
+				* (1.0 - smoothstep(0.45, 2.20, abs(v_world.y - flowing_water_mirror_plane.y)));
 			vec3 refl_rgb = vec3(0.0);
 			float refl_hit = 0.0;
 			if (plane_match > 0.02) {
@@ -1618,7 +1629,7 @@ void fragment() {
 				refl_hit = plane_match;
 			}
 #ifdef SSR
-			if (plane_match < 0.98) {
+			if (plane_match < 0.15) {
 				vec3 n_ssr = normalize((VIEW_MATRIX * vec4(normalize(v_norm0 - v_side * sl_m.x - v_tan * sl_m.y), 0.0)).xyz);
 				vec3 n_geo = normalize((VIEW_MATRIX * vec4(v_norm0, 0.0)).xyz);
 				vec4 hit = water_ssr(VERTEX, n_ssr, n_geo, PROJECTION_MATRIX, INV_PROJECTION_MATRIX);

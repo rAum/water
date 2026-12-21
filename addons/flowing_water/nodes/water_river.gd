@@ -607,7 +607,11 @@ func rebuild_mesh() -> void:
 	while chunk_start < row_s.size() - 1:
 		var chunk_end := chunk_start + 1
 		var is_plain := plain[chunk_start] == 1 and plain[chunk_end] == 1
+		var seg_start := _segment_of(row_s[chunk_start])
+		var seg_end_s := float(seg_start + 1) * SEGMENT_LENGTH
 		while chunk_end < row_s.size() - 1 and row_s[chunk_end] - row_s[chunk_start] < CHUNK_LENGTH:
+			if row_s[chunk_end] >= seg_end_s - 0.001:
+				break
 			if plain[chunk_end + 1] == 0 if is_plain else plain[chunk_end] == 1:
 				break
 			chunk_end += 1
@@ -767,6 +771,8 @@ func _build_chunk(row_s: PackedFloat32Array, first: int, last: int) -> void:
 	var space: PhysicsDirectSpaceState3D = null
 	if is_inside_tree() and get_world_3d() != null:
 		space = get_world_3d().direct_space_state
+	var chunk_seg := _segment_of(float(plan[0][0])) if not plan.is_empty() else 0
+	var chunk_seg_range := _segment_range(chunk_seg)
 	for r in rows:
 		var s: float = plan[r][0]
 		var kind: int = plan[r][1]
@@ -786,10 +792,10 @@ func _build_chunk(row_s: PackedFloat32Array, first: int, last: int) -> void:
 		var side: Vector3 = f["side"]
 		var dir: Vector3 = f["dir"]
 		var hw: float = f["half_width"] + MARGIN
-		# segment-local texture v
-		var seg := _segment_of(s)
-		var seg_range := _segment_range(seg)
-		var v := (s - seg_range.x) / maxf(seg_range.y - seg_range.x, 0.001)
+		# segment-local texture v (locked to chunk's segment so boundary triangles never wrap)
+		var seg := chunk_seg
+		var seg_range := chunk_seg_range
+		var v := clampf((s - seg_range.x) / maxf(seg_range.y - seg_range.x, 0.001), 0.0, 1.0)
 		# A waterfall is not one straight line across the ribbon: the bake
 		# knows where each column's bed drops away (its brink can lie upstream
 		# of the lip) and how far its speed throws it, so every column gets its
@@ -1348,6 +1354,9 @@ func _build_plain_chunk(row_s: PackedFloat32Array, frames: Array, first: int, la
 	row_nrm.resize(ax)
 	var row_tan := PackedVector4Array()
 	row_tan.resize(ax)
+	var chunk_seg := _segment_of(row_s[first])
+	var seg_range := _segment_range(chunk_seg)
+	var seg_span := maxf(seg_range.y - seg_range.x, 0.001)
 	for n in range(first, last + 1):
 		var s := row_s[n]
 		var f: Dictionary
@@ -1361,9 +1370,7 @@ func _build_plain_chunk(row_s: PackedFloat32Array, frames: Array, first: int, la
 		var side: Vector3 = f["side"]
 		var dir: Vector3 = f["dir"]
 		var hw: float = f["half_width"] + MARGIN
-		var seg := _segment_of(s)
-		var seg_range := _segment_range(seg)
-		var v := (s - seg_range.x) / maxf(seg_range.y - seg_range.x, 0.001)
+		var v := clampf((s - seg_range.x) / seg_span, 0.0, 1.0)
 		var t3 := (dir + Vector3.DOWN * float(f["slope"])).normalized()
 		var n3 := side.cross(t3).normalized()
 		if n3.y < 0.0:

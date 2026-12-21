@@ -409,6 +409,7 @@ void nextgen_two_segment_optics(
 	vec3 sun_dir,
 	float sky_scatter_scale,
 	float fresnel,
+	float dist,
 	out vec3 out_albedo,
 	out vec3 out_emission
 ) {
@@ -423,8 +424,9 @@ void nextgen_two_segment_optics(
 	float bubbles = clamp(aer * 0.85, 0.0, 1.0);
 	vec3 transmit = exp(-tau) * t_sed * (1.0 - 0.55 * bubbles * clamp(path * 1.5, 0.0, 1.0));
 
-	// Multiple-reflection bed return in clear shallows (water-air TIR bounce)
-	float shallow_w = smoothstep(0.06, 0.30, drop) * (1.0 - smoothstep(2.0, 5.0, drop)) * t_sed;
+	// Multiple-reflection bed return in clear shallows (fades before far LOD switch)
+	float shallow_w = smoothstep(0.06, 0.30, drop) * (1.0 - smoothstep(2.0, 5.0, drop))
+		* t_sed * (1.0 - smoothstep(65.0, 115.0, dist));
 	vec3 tau_d = drop * (absorption * absorb_scale + diff_loss);
 	vec3 poly = 1.0 + tau_d * (5.8254 + tau_d * (2.6168 + 29.6214 * tau_d));
 	vec3 bed_boost = poly / max(vec3(0.2), poly - 0.47459 * shallow_w * min(scene_refr, vec3(0.81)));
@@ -433,12 +435,13 @@ void nextgen_two_segment_optics(
 	// Depth-progressive darkening: shallow 0.4-1.5 m bars stay bright and clear,
 	// while 10-30 m deep channels darken smoothly into rich abyssal water.
 	float deep_abyss = mix(1.0, 0.16, smoothstep(2.0, 22.0, max(drop, path * 0.5)) * t_sed);
+	float sed_deep = mix(1.0, 0.45, smoothstep(4.0, 25.0, drop));
 	// Subtle upward skylight return strictly in deeper water so troughs stay dark
 	float aperture = 0.22 + 0.78 * smoothstep(0.08, 0.58, dot(V, N));
 	float deep_w = smoothstep(0.85, 3.0, path);
 	vec3 sky_return = scatter_col * deep_abyss * 0.10 * aperture * sky_scatter_scale;
 	vec3 path_col = exp(-absorption * absorb_scale * 0.4);
-	vec3 source = mix(scatter_col * deep_abyss, sed_col, 1.0 - t_sed);
+	vec3 source = mix(scatter_col * deep_abyss, sed_col * sed_deep, 1.0 - t_sed);
 	source = mix(source, path_col * 0.42, bubbles * 0.45);
 
 	// Energy conservation: subsurface scattered light exiting through the surface
