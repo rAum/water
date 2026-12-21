@@ -140,6 +140,17 @@ const FILL_REACH := 4.0
 		_mark_dirty()
 ## Cells across the channel in the bake grid.
 @export_range(16, 384) var cells_across := 48
+## Metres covered along the flow by one baked row (default 0.25 m; raise to
+## 1.5-2.5 m for kilometre-scale rivers to keep bake data compact and fast).
+@export_range(0.1, 4.0, 0.05) var bake_row_step := 0.25:
+	set(v):
+		bake_row_step = maxf(v, 0.1)
+		_mark_dirty()
+## Deepest water depth raycasted during bake (metres; raise for deep gorges/lakes).
+@export_range(4.0, 100.0, 1.0) var max_bake_depth := 40.0:
+	set(v):
+		max_bake_depth = maxf(v, 4.0)
+		_mark_dirty()
 ## When snapping to terrain, the surface sits this high above the bed.
 @export var snap_surface_height := 0.3
 @export_range(0, 3) var debug_view := 0:
@@ -324,7 +335,7 @@ func _fill_at(offset: float) -> float:
 	var data: WaterData = baked_segments[seg] if seg < baked_segments.size() else null
 	if data == null or data.row_fill.is_empty():
 		return 0.0
-	var fj := clampf((offset - _segment_range(seg).x) / ROW_STEP, 0.0, float(data.row_fill.size() - 1))
+	var fj := clampf((offset - _segment_range(seg).x) / _row_step(), 0.0, float(data.row_fill.size() - 1))
 	var j := mini(int(fj), data.row_fill.size() - 2)
 	var a := data.row_fill[j]
 	var b := data.row_fill[j + 1]
@@ -333,7 +344,7 @@ func _fill_at(offset: float) -> float:
 		if not _falls_valid:
 			_update_falls()
 		for f: Array in _falls:
-			if absf(offset - float(f[1])) < ROW_STEP * 1.5:
+			if absf(offset - float(f[1])) < _row_step() * 1.5:
 				return b if offset >= float(f[1]) - 0.001 else a
 	return lerpf(a, b, fj - float(j))
 
@@ -565,7 +576,7 @@ func rebuild_mesh() -> void:
 		var f := frame_at(s)
 		frames.append(f)
 		var slope: float = f["slope"]
-		var step := MESH_STEP_FLAT
+		var step := maxf(MESH_STEP_FLAT, _row_step())
 		if slope > waterfall_threshold:
 			step = MESH_STEP_FALL
 		elif slope > STEEP_SLOPE:
@@ -788,7 +799,7 @@ func _build_chunk(row_s: PackedFloat32Array, first: int, last: int) -> void:
 		var has_cols := data != null and data.fall_lead.size() == data.cells_across * data.rows \
 			and data.fall_sheet.size() == data.fall_lead.size() \
 			and data.fall_wet.size() == data.fall_lead.size()
-		var fj := (s - seg_range.x) / ROW_STEP
+		var fj := (s - seg_range.x) / _row_step()
 		var along := 0.0     # metres the row's centre is past the lip (negative above it)
 		if not fall.is_empty():
 			along = float(f["fall_t"]) * float(fall[5]) if s > fall[0] else s - float(fall[0])
@@ -1438,7 +1449,7 @@ const _MESH_SIGNATURE_SKIP: Array[StringName] = [&"style", &"debug_view", &"bake
 ## around it: the curve, every stored property of the river (one added later
 ## counts without being listed here), and which bake it is.
 func _mesh_signature() -> int:
-	var parts := [MESH_CACHE_VERSION, CHUNK_LENGTH, ROW_STEP, MARGIN, SEGMENT_LENGTH,
+	var parts := [MESH_CACHE_VERSION, CHUNK_LENGTH, _row_step(), MARGIN, SEGMENT_LENGTH,
 		MESH_STEP_FLAT, MESH_STEP_STEEP, MESH_STEP_FALL, STEEP_SLOPE, LOD_STRIDES, LOD_ERROR_FLOOR]
 	if curve != null:
 		parts.append_array([curve.bake_interval, curve.closed, curve.up_vector_enabled, curve.point_count])
@@ -1780,8 +1791,8 @@ func _fall_flow(fall: Array) -> Dictionary:
 	if data != null and data.fall_sheet.size() == data.cells_across * data.rows \
 			and data.cells_across == cells_across and data.fall_lead.size() == data.fall_sheet.size():
 		var start := _segment_range(seg).x
-		var j0 := clampi(int((float(fall[0]) - start) / ROW_STEP), 0, data.rows - 1)
-		var j1 := clampi(int((float(fall[1]) - start) / ROW_STEP), j0, data.rows - 1)
+		var j0 := clampi(int((float(fall[0]) - start) / _row_step()), 0, data.rows - 1)
+		var j1 := clampi(int((float(fall[1]) - start) / _row_step()), j0, data.rows - 1)
 		var mid := float((j0 + j1) / 2)
 		lead.resize(ax)
 		for i in ax:
@@ -2539,6 +2550,10 @@ func _all_materials() -> Array[ShaderMaterial]:
 
 # ------------------------------------------------------------------- segments --
 
+func _row_step() -> float:
+	return maxf(bake_row_step, 0.1)
+
+
 func segment_count() -> int:
 	if curve == null:
 		return 0
@@ -2554,7 +2569,7 @@ func _segment_of(s: float) -> int:
 func _segment_range(seg: int) -> Vector2:
 	var start := float(seg) * SEGMENT_LENGTH
 	if seg > 0:
-		start -= ROW_STEP
+		start -= _row_step()
 	var end := minf(float(seg + 1) * SEGMENT_LENGTH, curve.get_baked_length())
 	return Vector2(start, end)
 
@@ -2565,10 +2580,10 @@ func _segment_range(seg: int) -> Vector2:
 func prepare_bake_data(seg: int) -> WaterData:
 	var data := WaterData.new()
 	var rng := _segment_range(seg)
-	var n_rows := maxi(int(ceil((rng.y - rng.x) / ROW_STEP)) + 1, 2)
+	var n_rows := maxi(int(ceil((rng.y - rng.x) / _row_step())) + 1, 2)
 	data.cells_across = cells_across
 	data.rows = n_rows
-	data.cell_length = ROW_STEP
+	data.cell_length = _row_step()
 	data.is_pond_grid = false
 	data.row_cell_width.resize(n_rows)
 	data.row_slope.resize(n_rows)
@@ -2584,7 +2599,7 @@ func prepare_bake_data(seg: int) -> WaterData:
 	var gt := global_transform
 	data.row_fill = _find_banks(rng, n_rows, space)
 	for j in n_rows:
-		var s := clampf(rng.x + float(j) * ROW_STEP, 0.0, curve.get_baked_length())
+		var s := clampf(rng.x + float(j) * _row_step(), 0.0, curve.get_baked_length())
 		var f := frame_at(s)
 		var c_world: Vector3 = gt * f["pos"]
 		var dir_world: Vector3 = (gt.basis * f["dir"]).normalized()
@@ -2604,7 +2619,8 @@ func prepare_bake_data(seg: int) -> WaterData:
 			var d := -hw + (float(i) + 0.5) * cw
 			var cell_pos := c_world + side_world * d
 			cell_pos.y = c_world.y
-			var dep := 4.0
+			var dep := max_bake_depth
+			var any_hit := false
 			if space != null:
 				# The shallowest of five rays over the cell's footprint: a
 				# rock's cap that lies between two cell centres (rows are a
@@ -2612,12 +2628,15 @@ func prepare_bake_data(seg: int) -> WaterData:
 				# straight through a rock that visibly stands in the water.
 				for o: Vector2 in [Vector2.ZERO, Vector2(0.35, 0.0), Vector2(-0.35, 0.0),
 						Vector2(0.0, 0.4), Vector2(0.0, -0.4)]:
-					var at := cell_pos + side_world * (o.x * cw) + dir_world * (o.y * ROW_STEP)
+					var at := cell_pos + side_world * (o.x * cw) + dir_world * (o.y * _row_step())
 					var ray := PhysicsRayQueryParameters3D.create(
-						at + Vector3.UP * 1.5, at + Vector3.DOWN * 8.0, collision_mask)
+						at + Vector3.UP * 1.5, at + Vector3.DOWN * max_bake_depth, collision_mask)
 					var hit := space.intersect_ray(ray)
 					if not hit.is_empty():
+						any_hit = true
 						dep = minf(dep, c_world.y - hit["position"].y)
+				if not any_hit:
+					dep = 4.0
 			else:
 				dep = 0.0
 			data.depth[j * cells_across + i] = dep
@@ -2638,7 +2657,7 @@ func _find_banks(rng: Vector2, n_rows: int, space: PhysicsDirectSpaceState3D) ->
 	var reach := PackedInt32Array()      # which stretch between falls a row is in, -1 = on a fall
 	reach.resize(n_rows)
 	for j in n_rows:
-		var s := clampf(rng.x + float(j) * ROW_STEP, 0.0, length)
+		var s := clampf(rng.x + float(j) * _row_step(), 0.0, length)
 		for n in _falls.size():
 			if s >= float(_falls[n][1]) - 0.001:
 				reach[j] = n + 1
@@ -2654,7 +2673,7 @@ func _find_banks(rng: Vector2, n_rows: int, space: PhysicsDirectSpaceState3D) ->
 			var out := (f["side"] as Vector3) * sign_v
 			var edge: Vector3 = f["pos"] + out * hw
 			var ground := space.intersect_ray(PhysicsRayQueryParameters3D.create(
-				gt * (edge + Vector3.UP * 1.5), gt * (edge + Vector3.DOWN * 8.0), collision_mask))
+				gt * (edge + Vector3.UP * 1.5), gt * (edge + Vector3.DOWN * max_bake_depth), collision_mask))
 			if not ground.is_empty() and (ground["position"] as Vector3).y > (gt * edge).y - 0.04:
 				continue
 			var from := gt * (edge + Vector3.DOWN * 0.03)
@@ -2688,7 +2707,7 @@ func _find_banks(rng: Vector2, n_rows: int, space: PhysicsDirectSpaceState3D) ->
 		# there the sheet runs on into the pool: it widens over a few metres
 		for fl: Array in _falls:
 			for j in range(1, n_rows):
-				var past := rng.x + float(j) * ROW_STEP - float(fl[1])
+				var past := rng.x + float(j) * _row_step() - float(fl[1])
 				if past >= -0.001 and past < 2.5:
 					fill[j] = minf(fill[j], lerpf(fill[j - 1], fill[j], 0.15 + past / 3.0))
 	return fill
@@ -3181,7 +3200,7 @@ func _fall_row(world_pos: Vector3, local: Vector3, fi: int, s: float, along: flo
 	var data := baked_segments[seg] if seg < baked_segments.size() else null
 	if data == null or not data.is_valid():
 		return row
-	var fj := clampf((s - _segment_range(seg).x) / ROW_STEP, 0.0, float(data.rows) - 1.001)
+	var fj := clampf((s - _segment_range(seg).x) / _row_step(), 0.0, float(data.rows) - 1.001)
 	var j := int(fj)
 	var c := data.row_center[j]
 	var d := data.row_dir[j]
@@ -3336,7 +3355,7 @@ func _fall_columns(fi: int) -> Array:
 		return []
 	_fall_cols.resize(_falls.size())
 	if _fall_cols[fi] == null or _fall_cols[fi][0] != data:
-		var row := float(clampi(roundi((mid - _segment_range(seg).x) / ROW_STEP), 0, data.rows - 1))
+		var row := float(clampi(roundi((mid - _segment_range(seg).x) / _row_step()), 0, data.rows - 1))
 		var n := data.cells_across + 1
 		var lead := PackedFloat32Array()
 		var throw := PackedFloat32Array()
@@ -3395,7 +3414,7 @@ func query_water(world_pos: Vector3) -> Array:
 	if data == null or not data.is_valid():
 		return []
 	var rng := _segment_range(seg)
-	var fj := clampf((s - rng.x) / ROW_STEP, 0.0, float(data.rows) - 1.001)
+	var fj := clampf((s - rng.x) / _row_step(), 0.0, float(data.rows) - 1.001)
 	var j := int(fj)
 	var c := data.row_center[j]
 	var dir := data.row_dir[j]
@@ -3411,8 +3430,9 @@ func query_water(world_pos: Vector3) -> Array:
 	var past := flat.dot(dir)
 	var at_end := seg == baked_segments.size() - 1 and j >= data.rows - 2 and past > 0.0
 	var at_start := seg == 0 and j == 0 and past < 0.0
-	if (at_end and past > END_REACH and (_junction_b == null or not is_instance_valid(_junction_b))) \
-			or (at_start and past < -END_REACH and (_junction_a == null or not is_instance_valid(_junction_a))):
+	var end_reach := MARGIN + _row_step()
+	if (at_end and past > end_reach and (_junction_b == null or not is_instance_valid(_junction_b))) \
+			or (at_start and past < -end_reach and (_junction_a == null or not is_instance_valid(_junction_a))):
 		return []
 	# into a junction the ribbon runs on past the curve's end: its weight
 	# fades with how far along that run the point lies, not at the clamped end
@@ -3455,7 +3475,7 @@ func drawn_height(world_pos: Vector3, t: float) -> float:
 	if data == null or not data.is_valid():
 		return NAN
 	var rng := _segment_range(seg)
-	var fj := clampf((s - rng.x) / ROW_STEP, 0.0, float(data.rows) - 1.001)
+	var fj := clampf((s - rng.x) / _row_step(), 0.0, float(data.rows) - 1.001)
 	var j := int(fj)
 	var c := data.row_center[j]
 	var dir := data.row_dir[j]
@@ -3537,7 +3557,7 @@ func surface_height_near(world_pos: Vector3, margin: float = 2.5) -> float:
 	if data == null or not data.is_valid():
 		return NAN
 	var rng := _segment_range(seg)
-	var j := clampi(int((s - rng.x) / ROW_STEP), 0, data.rows - 1)
+	var j := clampi(int((s - rng.x) / _row_step()), 0, data.rows - 1)
 	var c := data.row_center[j]
 	if Vector2(world_pos.x - c.x, world_pos.z - c.z).length() > data.row_half_width[j] + margin:
 		return NAN
@@ -3580,7 +3600,7 @@ func splat_water_map(build, cursor: int, budget: int) -> Vector2i:
 			var cw := data.row_cell_width[j]
 			var i_step := maxi(1, int(build.texel / cw))
 			var margin_cells := int(2.5 / cw)
-			var s := rng.x + float(j) * ROW_STEP
+			var s := rng.x + float(j) * _row_step()
 			var w := 1.0
 			if _junction_b != null and _junction_b.has_method("river_tail_weight"):
 				w = _junction_b.river_tail_weight(self, s)

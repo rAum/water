@@ -117,7 +117,7 @@ func _process(delta: float) -> void:
 	var sun: DirectionalLight3D = mgr._find_sun(0.5) if mgr.has_method("_find_sun") else null
 	var dir := Vector3(0.3, 0.8, 0.2)
 	var col := Color(1.0, 0.97, 0.9)
-	if sun != null:
+	if sun != null and is_instance_valid(sun) and sun.is_inside_tree():
 		dir = sun.global_transform.basis.z.normalized()
 		col = sun.light_color * minf(sun.light_energy, 2.0)
 	# the hour's sky light (WaterManager.sky_light): without it drops and spray

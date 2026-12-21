@@ -13,8 +13,8 @@ const MIRROR_WATER_LAYER := 1 << 19 # layer 20: visible to main_cam, hidden from
 const MIN_WIDTH := 320
 const MAX_WIDTH := 960
 const MAX_POND_DIST := 120.0
-const MAX_RIVER_DIST := 65.0
-const MAX_RIVER_SLOPE := 0.25 # max |dy| over 6 m sample span (gentle meandering rivers only)
+const MAX_RIVER_DIST := 240.0
+const MAX_RIVER_SLOPE := 0.30 # max |dy| over 6 m sample span (gentle meandering rivers only)
 
 var _vp: SubViewport
 var _cam: Camera3D
@@ -182,7 +182,13 @@ func _restore_water_meshes() -> void:
 func _pick_reflection_plane(main_cam: Camera3D, bodies: Array[Node3D]) -> Dictionary:
 	var cam_pos := main_cam.global_position
 	var cam_fwd := -main_cam.global_basis.z
-	var look_pt := cam_pos + Vector3(cam_fwd.x, 0.0, cam_fwd.z).normalized() * 8.0
+	var cam_fwd_xz := Vector3(cam_fwd.x, 0.0, cam_fwd.z)
+	if cam_fwd_xz.length_squared() < 1e-4:
+		cam_fwd_xz = Vector3(0.0, 0.0, -1.0)
+	else:
+		cam_fwd_xz = cam_fwd_xz.normalized()
+	var look_ahead := clampf(absf(cam_pos.y) * 1.5 + 12.0, 10.0, 90.0)
+	var look_pt := cam_pos + cam_fwd_xz * look_ahead
 
 	var best_pond_y := 0.0
 	var best_pond_d2 := MAX_POND_DIST * MAX_POND_DIST
@@ -222,11 +228,17 @@ func _pick_reflection_plane(main_cam: Camera3D, bodies: Array[Node3D]) -> Dictio
 		if rv.curve == null or rv.curve.get_baked_length() < 1.0:
 			continue
 		var local_look := rv.to_local(look_pt)
-		var s := rv.curve.get_closest_offset(local_look)
+		var local_cam := rv.to_local(cam_pos)
+		var s_look := rv.curve.get_closest_offset(local_look)
+		var s_cam := rv.curve.get_closest_offset(local_cam)
 		var total_len := rv.curve.get_baked_length()
-		var f0 := rv.frame_at(s)
-		var p0: Vector3 = rv.global_transform * (f0["pos"] as Vector3)
-		var d2 := Vector2(p0.x - cam_pos.x, p0.z - cam_pos.z).length_squared()
+		var p_look: Vector3 = rv.global_transform * (rv.frame_at(s_look)["pos"] as Vector3)
+		var p_cam: Vector3 = rv.global_transform * (rv.frame_at(s_cam)["pos"] as Vector3)
+		var d2_look := Vector2(p_look.x - look_pt.x, p_look.z - look_pt.z).length_squared()
+		var d2_cam := Vector2(p_cam.x - cam_pos.x, p_cam.z - cam_pos.z).length_squared()
+		var s := s_look if d2_look <= d2_cam else s_cam
+		var p0: Vector3 = p_look if d2_look <= d2_cam else p_cam
+		var d2 := minf(d2_look, d2_cam)
 		if d2 > best_river_d2:
 			continue
 		# Check local slope over a 6 m span around the focus point

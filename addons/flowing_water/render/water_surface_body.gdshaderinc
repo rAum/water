@@ -855,12 +855,19 @@ void fragment() {
 		g += transpose(mb) * pw * 0.3 * gust;
 #endif
 #ifdef SIERRA
-		// Mipmapped multi-scale spectral gravity-capillary slopes on calm ponds/lakes
+		// Anti-tiled 3-scale mipmapped spectral wind slopes + macro cat's-paws on ponds/lakes
+		float macro_gust = mix(0.28, 1.45, smoothstep(0.28, 0.72,
+			textureLod(noise_tex, v_world.xz * 0.009 - TIME * wind_dir * 0.015, 1.0).b));
+		float swell_fetch = smoothstep(1.2, 10.0, baked_depth);
+		float dist_n = 1.0 - 0.50 * smoothstep(80.0, 500.0, cam_d);
+		vec2 sp0 = (texture(flowing_water_wind_map, v_world.xz / 24.0).rg - 0.5) * swell_fetch * 0.42;
 		vec2 sp1 = texture(flowing_water_wind_map, v_world.xz / 4.2).ba - 0.5;
-		mat2 sp_rot = mat2(vec2(0.84, 0.54), vec2(-0.54, 0.84));
-		float cap_w = 1.0 - smoothstep(14.0, 42.0, cam_d);
-		vec2 sp2 = (texture(flowing_water_wind_map, (sp_rot * v_world.xz) / 1.15 + vec2(0.27, 0.43)).ba - 0.5) * cap_w;
-		g += (sp1 * 0.48 + transpose(sp_rot) * sp2 * 0.32) * mix(0.75, 1.25, gust);
+		mat2 sp_r37 = mat2(vec2(0.799, 0.602), vec2(-0.602, 0.799));
+		vec2 sp1b = transpose(sp_r37) * (texture(flowing_water_wind_map, (sp_r37 * v_world.xz) / 7.3 + vec2(0.17, 0.61)).ba - 0.5);
+		mat2 sp_r52 = mat2(vec2(0.616, 0.788), vec2(-0.788, 0.616));
+		float cap_w = 1.0 - smoothstep(14.0, 38.0, cam_d);
+		vec2 sp2 = transpose(sp_r52) * (texture(flowing_water_wind_map, (sp_r52 * v_world.xz) / 1.15 + vec2(0.27, 0.43)).ba - 0.5) * cap_w;
+		g += (sp0 + (sp1 * 0.36 + sp1b * 0.28 + sp2 * 0.30) * dist_n) * mix(0.65, 1.35, gust) * macro_gust;
 #endif
 #else
 		vec2 w1 = texture(noise_tex, v_world.xz * 0.85 - TIME * wind_dir * 0.3).rg - 0.5;
@@ -876,17 +883,24 @@ void fragment() {
 		sl += vec2(dot(gw, v_side), dot(gw, v_tan));
 	}
 #ifdef SIERRA
-	// Wind cat's-paws & capillary ripples on slow meandering lowland/peat/muddy rivers
-	if (!lake && speed < 1.1) {
-		float r_wind = smoothstep(1.1, 0.15, speed) * (1.0 - mask) * (1.0 - fall) * smoothstep(0.08, 0.35, baked_depth);
+	// Anti-tiled wind cat's-paws, depth-scaled swells & capillary ripples on wide calm rivers
+	if (!lake && speed < 2.2) {
+		float r_wind = smoothstep(2.2, 0.25, speed) * (1.0 - mask) * (1.0 - fall) * smoothstep(0.10, 0.45, baked_depth);
 		if (r_wind > 0.01) {
+			float r_macro = mix(0.28, 1.45, smoothstep(0.28, 0.72,
+				textureLod(noise_tex, v_world.xz * 0.009 - TIME * wind_dir * 0.015, 1.0).b));
 			float r_gust = textureLod(noise_tex, v_world.xz * 0.025 - TIME * wind_dir * 0.032, 0.0).b;
 			r_gust = mix(0.35, 1.35, smoothstep(0.30, 0.70, r_gust));
+			float r_fetch = smoothstep(1.2, 10.0, baked_depth);
+			float r_dist_n = 1.0 - 0.50 * smoothstep(80.0, 500.0, cam_d);
+			vec2 rsp0 = (texture(flowing_water_wind_map, v_world.xz / 24.0).rg - 0.5) * r_fetch * 0.45;
 			vec2 rsp1 = texture(flowing_water_wind_map, v_world.xz / 4.2).ba - 0.5;
-			mat2 rsp_rot = mat2(vec2(0.84, 0.54), vec2(-0.54, 0.84));
-			float rcap_w = 1.0 - smoothstep(14.0, 42.0, cam_d);
-			vec2 rsp2 = (texture(flowing_water_wind_map, (rsp_rot * v_world.xz) / 1.15 + vec2(0.19, 0.53)).ba - 0.5) * rcap_w;
-			vec2 rg = (rsp1 * 0.42 + transpose(rsp_rot) * rsp2 * 0.28) * r_gust * s_ww_detail * r_wind * 0.65;
+			mat2 rsp_r37 = mat2(vec2(0.799, 0.602), vec2(-0.602, 0.799));
+			vec2 rsp1b = transpose(rsp_r37) * (texture(flowing_water_wind_map, (rsp_r37 * v_world.xz) / 7.3 + vec2(0.17, 0.61)).ba - 0.5);
+			mat2 rsp_r52 = mat2(vec2(0.616, 0.788), vec2(-0.788, 0.616));
+			float rcap_w = 1.0 - smoothstep(14.0, 38.0, cam_d);
+			vec2 rsp2 = transpose(rsp_r52) * (texture(flowing_water_wind_map, (rsp_r52 * v_world.xz) / 1.15 + vec2(0.19, 0.53)).ba - 0.5) * rcap_w;
+			vec2 rg = (rsp0 + (rsp1 * 0.36 + rsp1b * 0.28 + rsp2 * 0.28) * r_dist_n) * r_gust * r_macro * s_ww_detail * r_wind * 0.72;
 			vec3 rgw = vec3(rg.x, 0.0, rg.y);
 			sl += vec2(dot(rgw, v_side), dot(rgw, v_tan));
 		}
@@ -1421,8 +1435,10 @@ void fragment() {
 			vec4 s_aer = sierra_aerated_subsurface(aer, v_plunge, thickness,
 				n_world, s_sun_l, s_pockets, pattern, s_sierra_scatter,
 				path_col, water_hue, s_sediment, t_sed);
-			albedo = mix(albedo, s_aer.rgb, s_aer.a);
+			albedo = mix(albedo, s_aer.rgb * (1.0 - fresnel), s_aer.a);
 			emission *= (1.0 - s_aer.a * 0.55);
+			// Subtle wave-trough self-occlusion on water before surface foam
+			albedo *= 1.0 - 0.14 * clamp(length(sl) * 0.45, 0.0, 1.0);
 			// Subtle dark meniscus contact shade along shallow edges and around boulders
 			float s_contact = 1.0 - 0.14 * (1.0 - smoothstep(0.01, 0.08, s_drop));
 			emission *= s_contact;
@@ -1568,16 +1584,19 @@ void fragment() {
 		ALPHA = clamp(edge, 0.0, 1.0) * rim * mix(1.0, fall_cover, max(fall_amt, in_air))
 			* mix(1.0, max(in_air, flank), lower) * (outside_below ? 0.4 : 1.0);
 		NORMAL = normalize((VIEW_MATRIX * vec4(n_world, 0.0)).xyz);
-#ifdef SSR
+#if defined(SSR) || defined(SIERRA)
 		// mirror the surroundings in smooth water (not in foam or falls)
-		float mirror = (1.0 - foam_a) * (1.0 - fall_a) * (1.0 - smoothstep(0.25, 0.6, rough));
+		float mirror = (1.0 - foam_a) * (1.0 - fall_a) * (1.0 - smoothstep(0.25, 0.65, rough));
 #ifdef FLOW_TEXTURES
 		// torn water holds no image at all (and skips the march)
 		mirror *= 1.0 - smoothstep(0.15, 0.6, torn);
 #endif
 		if (mirror > 0.02 && !from_below) {
 			// a calmer normal for the mirror image keeps it readable
-#ifdef FLOW_TEXTURES
+#ifdef SIERRA
+			// Keep near (full) and far (FLOW_TEXTURES_FAR) reflection distortion matched
+			vec2 sl_m = (v_wave_slope + wind_sl + swell * rough_amp * 0.45 + rip.yz * 1.5) * 0.25;
+#elif defined(FLOW_TEXTURES)
 			// (the painted chop is sharp: neighbouring rays would land all over
 			// the bank and sparkle - only the long waves bend the image)
 			vec2 sl_m = (v_wave_slope + wind_sl + swell * rough_amp * 0.7 + rip.yz * 2.0) * 0.3;
@@ -1586,18 +1605,19 @@ void fragment() {
 #endif
 #ifdef SIERRA
 			float plane_match = flowing_water_mirror_plane.w
-				* (1.0 - smoothstep(0.18, 0.65, abs(v_world.y - flowing_water_mirror_plane.y)));
+				* (1.0 - smoothstep(0.35, 1.50, abs(v_world.y - flowing_water_mirror_plane.y)));
 			vec3 refl_rgb = vec3(0.0);
 			float refl_hit = 0.0;
 			if (plane_match > 0.02) {
 				vec2 edge_d = smoothstep(vec2(0.0), vec2(0.08), SCREEN_UV)
 					* (1.0 - smoothstep(vec2(0.92), vec2(1.0), SCREEN_UV));
-				vec2 m_dist = clamp(vec2(sl_m.x, sl_m.y) * mix(0.018, 0.007, smoothstep(4.0, 35.0, dist)),
+				vec2 m_dist = clamp(vec2(sl_m.x, sl_m.y) * mix(0.018, 0.006, smoothstep(4.0, 60.0, dist)),
 					vec2(-0.045), vec2(0.045)) * edge_d;
 				vec2 m_uv = vec2(SCREEN_UV.x, 1.0 - SCREEN_UV.y) + m_dist;
 				refl_rgb = sierra_sample_mirror(m_uv, rough);
 				refl_hit = plane_match;
 			}
+#ifdef SSR
 			if (plane_match < 0.98) {
 				vec3 n_ssr = normalize((VIEW_MATRIX * vec4(normalize(v_norm0 - v_side * sl_m.x - v_tan * sl_m.y), 0.0)).xyz);
 				vec3 n_geo = normalize((VIEW_MATRIX * vec4(v_norm0, 0.0)).xyz);
@@ -1607,11 +1627,14 @@ void fragment() {
 				refl_rgb = (refl_rgb * plane_match + hit.rgb * ssr_w) / denom;
 				refl_hit = max(plane_match, hit.a);
 			}
-			float k = clamp(refl_hit * mirror, 0.0, 1.0);
-			EMISSION = LINEAR_TO_OUT(emission + refl_rgb * fresnel * k);
-			// where planar mirror / SSR supplies the reflection, avoid double sky IBL
-			SPECULAR *= 1.0 - k * 0.90;
-#else
+#endif
+			if (refl_hit > 0.005) {
+				float k = clamp(refl_hit * mirror, 0.0, 1.0);
+				EMISSION = LINEAR_TO_OUT(emission + refl_rgb * fresnel * k);
+				// where planar mirror / SSR supplies the reflection, avoid double sky IBL
+				SPECULAR *= 1.0 - k * 0.90;
+			}
+#elif defined(SSR)
 			vec3 n_ssr = normalize((VIEW_MATRIX * vec4(normalize(v_norm0 - v_side * sl_m.x - v_tan * sl_m.y), 0.0)).xyz);
 			vec3 n_geo = normalize((VIEW_MATRIX * vec4(v_norm0, 0.0)).xyz);
 			vec4 hit = water_ssr(VERTEX, n_ssr, n_geo, PROJECTION_MATRIX, INV_PROJECTION_MATRIX);
@@ -1655,11 +1678,14 @@ void light() {
 		if (LIGHT_IS_DIRECTIONAL && water_smooth > 0.01) {
 			bool lake = wind_ripple_strength > 0.001;
 			vec3 cam_up = vec3(INV_VIEW_MATRIX[1].xyz);
+			float px_m = max(0.012, dist * 0.0018);
+			float n_var = 0.0012 + 0.00004 * min(dist, 200.0);
+			float w_str = max(wind_ripple_strength / 0.4, 0.55);
 			vec3 sun_s = sierra_direct_sun_light(
 				V_w, N_w, L_w, v_world.xz, ROUGHNESS, dist, lake,
-				max(wind_ripple_strength / 0.4, 0.35),
+				w_str,
 				style_sierra_glitter, style_sierra_polarizer, cam_up,
-				vec3(0.0015, 0.0015, 0.0), vec2(0.02, 0.0), vec2(0.0, 0.02)
+				vec3(n_var, n_var, 0.0), vec2(px_m, 0.0), vec2(0.0, px_m)
 			);
 			SPECULAR_LIGHT += mix(ggx, sun_s, water_smooth) * ATTENUATION * LIGHT_COLOR;
 		} else {

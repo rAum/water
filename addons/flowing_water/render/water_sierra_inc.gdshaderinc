@@ -430,15 +430,20 @@ void sierra_two_segment_optics(
 	vec3 bed_boost = poly / max(vec3(0.2), poly - 0.47459 * shallow_w * min(scene_refr, vec3(0.81)));
 	vec3 refr_lit = scene_refr * bed_boost;
 
+	// Depth-progressive darkening: shallow 0.4-1.5 m bars stay bright and clear,
+	// while 10-30 m deep channels darken smoothly into rich abyssal water.
+	float deep_abyss = mix(1.0, 0.16, smoothstep(2.0, 22.0, max(drop, path * 0.5)) * t_sed);
 	// Subtle upward skylight return strictly in deeper water so troughs stay dark
 	float aperture = 0.22 + 0.78 * smoothstep(0.08, 0.58, dot(V, N));
 	float deep_w = smoothstep(0.85, 3.0, path);
-	vec3 sky_return = scatter_col * 0.10 * aperture * sky_scatter_scale;
+	vec3 sky_return = scatter_col * deep_abyss * 0.10 * aperture * sky_scatter_scale;
 	vec3 path_col = exp(-absorption * absorb_scale * 0.4);
-	vec3 source = mix(scatter_col, sed_col, 1.0 - t_sed);
+	vec3 source = mix(scatter_col * deep_abyss, sed_col, 1.0 - t_sed);
 	source = mix(source, path_col * 0.42, bubbles * 0.45);
 
-	out_albedo = source * (1.0 - transmit) + sky_return * t_sed * deep_w;
+	// Energy conservation: subsurface scattered light exiting through the surface
+	// is attenuated by (1 - fresnel) just like the refracted bed.
+	out_albedo = (source * (1.0 - transmit) + sky_return * t_sed * deep_w) * (1.0 - fresnel);
 	out_emission = refr_lit * vec3(1.00, 1.01, 0.99) * transmit * (1.0 - fresnel);
 }
 
@@ -561,7 +566,7 @@ vec3 sierra_direct_sun_light(
 		float spot = aa2 / (aa2 + max(0.0, 1.0 - align * align));
 		float exposed = smoothstep(0.02, 0.16, dot(facet, L)) * smoothstep(0.04, 0.18, dot(facet, V));
 		float energy = fvar * 0.85 * min(10.0, 72.0 * f_hv);
-		float dist_w = 1.0 - smoothstep(45.0, 115.0, dist);
+		float dist_w = 1.0 - smoothstep(120.0, 800.0, dist);
 		flashes = activity * exposed * (energy / aa2 * spot * spot) * dist_w * 0.65;
 	}
 
@@ -609,7 +614,7 @@ vec3 sierra_close_foam_stack(
 	}
 	vec2 b_sl = (streaks.ba - 0.5) * mix(0.65, 1.35, foam_thick);
 	vec3 bub_n = normalize(N - side * b_sl.x - tan_dir * b_sl.y);
-	float relief = clamp(dot(bub_n, sun_dir) * 0.55 + 0.55, 0.52, 1.18);
+	float relief = clamp(dot(bub_n, sun_dir) * 0.65 + 0.50, 0.45, 1.22);
 	float walls = smoothstep(0.38, 0.88, streaks.g);
 	// Wet, translucent dark fringe where foam is thin; crisp bright caps on thick mats
 	float wet_to_dry = mix(0.78, 1.08, smoothstep(0.18, 0.82, foam_thick)) * mix(0.84, 1.12, walls);
