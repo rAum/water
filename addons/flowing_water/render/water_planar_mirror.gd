@@ -40,6 +40,7 @@ var _cfg_ready := false
 var _cached_body: Node3D
 var _body_scan_accum := 0.0
 var _last_scan_cam := Vector3.INF
+var editor_preview := true
 
 static var _fallback_tex: ImageTexture
 
@@ -64,9 +65,18 @@ func configure(
 
 
 func _process(_delta: float) -> void:
-	if not _cfg_ready or Engine.is_editor_hint():
+	if not _cfg_ready:
 		return
-	var main_cam := get_viewport().get_camera_3d() if get_viewport() != null else null
+	var main_cam: Camera3D = null
+	if Engine.is_editor_hint():
+		if not editor_preview:
+			deactivate()
+			return
+		var ei: Object = Engine.get_singleton("EditorInterface")
+		var vp: Viewport = ei.get_editor_viewport_3d(0) if ei != null else null
+		main_cam = vp.get_camera_3d() if vp != null else null
+	else:
+		main_cam = get_viewport().get_camera_3d() if get_viewport() != null else null
 	update_mirror(main_cam, _cfg_bodies, _cfg_junctions, _cfg_quality, _cfg_camera_under)
 
 
@@ -99,7 +109,7 @@ func update_mirror(
 	quality: int,
 	camera_under: bool
 ) -> void:
-	if Engine.is_editor_hint() or main_cam == null or not is_instance_valid(main_cam) \
+	if (Engine.is_editor_hint() and not editor_preview) or main_cam == null or not is_instance_valid(main_cam) \
 			or camera_under or quality < 2 \
 			or (main_cam.cull_mask & MIRROR_WATER_LAYER) == 0 \
 			or RenderingServer.get_current_rendering_method() == "gl_compatibility" \
@@ -151,8 +161,8 @@ func update_mirror(
 		var r := main_vp.get_visible_rect().size
 		if r.x > 8.0 and r.y > 8.0:
 			win_sz = Vector2i(int(r.x), int(r.y))
-	var scale_f := 0.45 if quality >= 3 else 0.35
-	var max_w := 600 if quality >= 3 else 448
+	var scale_f := 0.35 if Engine.is_editor_hint() else (0.45 if quality >= 3 else 0.35)
+	var max_w := 480 if Engine.is_editor_hint() else (600 if quality >= 3 else 448)
 	var min_w := 320 if quality >= 3 else MIN_WIDTH
 	var mw := clampi(int(round(float(win_sz.x) * scale_f)), min_w, max_w)
 	var mh := maxi(180, int(round(float(mw) * float(win_sz.y) / maxf(float(win_sz.x), 1.0))))
@@ -230,6 +240,9 @@ func _tag_water_meshes(bodies: Array[Node3D], junctions: Array[Node3D]) -> void:
 			for ch in body.get_children(true):
 				if ch is MeshInstance3D:
 					var mi := ch as MeshInstance3D
+					# In the editor, only tag internal generated meshes so we never dirty saved .tscn files
+					if Engine.is_editor_hint() and mi.owner != null:
+						continue
 					if mi.layers != MIRROR_WATER_LAYER:
 						mi.layers = MIRROR_WATER_LAYER
 					kept.append(mi)

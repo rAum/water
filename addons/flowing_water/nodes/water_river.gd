@@ -146,16 +146,19 @@ const FILL_REACH := 4.0
 	set(v):
 		bake_row_step = maxf(v, 0.1)
 		_mark_dirty()
+		update_configuration_warnings()
 ## Deepest water depth raycasted during bake (metres; raise for deep gorges/lakes).
 @export_range(4.0, 100.0, 1.0) var max_bake_depth := 40.0:
 	set(v):
 		max_bake_depth = maxf(v, 4.0)
 		_mark_dirty()
+		update_configuration_warnings()
 ## Metres of river per mesh chunk (default 40 m; raise to ~100 m on kilometre-scale rivers to reduce draw calls).
 @export_range(20.0, 200.0, 10.0) var chunk_length := CHUNK_LENGTH:
 	set(v):
 		chunk_length = maxf(v, 10.0)
 		_mark_dirty()
+		update_configuration_warnings()
 ## When snapping to terrain, the surface sits this high above the bed.
 @export var snap_surface_height := 0.3
 @export_range(0, 3) var debug_view := 0:
@@ -315,6 +318,12 @@ func _get_configuration_warnings() -> PackedStringArray:
 		out.append("Not baked yet. Press \"Bake\" after shaping the river.")
 	elif bake_out_of_date:
 		out.append("Bake is out of date: a collider inside the river bounds moved.")
+	if curve != null:
+		var len_m := curve.get_baked_length()
+		if len_m > 600.0 and bake_row_step < 0.75:
+			out.append("Long river (%.0f m) with fine bake_row_step (%.2f m). Consider the \"Great River\" scale preset or raising bake_row_step to 1.5-2.0 m." % [len_m, bake_row_step])
+		if len_m > 1000.0 and chunk_length < 60.0:
+			out.append("Long river (%.0f m) with short chunk_length (%.0f m) increases draw calls. Consider chunk_length = 80-120 m." % [len_m, chunk_length])
 	return out
 
 

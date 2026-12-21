@@ -85,13 +85,12 @@ func _get_configuration_warnings() -> PackedStringArray:
 	if river == null or pond == null:
 		out.append("Assign both a WaterRiver and a WaterPond.")
 		return out
-	if direction == Direction.RIVER_INTO_POND:
+	if direction == Direction.RIVER_INTO_POND and river.curve != null and river.curve.point_count >= 2:
 		var end: Vector3 = river.end_frame()["pos"]
 		if end.y < pond.water_level() - 0.05:
 			out.append("The river arrives %.2f m below the pond level. Use \"Snap to pond level\"." % (pond.water_level() - end.y))
 	if river.style != null and pond.style != null \
-			and (river.style.shader_variant == WaterStyle.Variant.STYLIZED) \
-				!= (pond.style.shader_variant == WaterStyle.Variant.STYLIZED):
+			and river.style.shader_variant != pond.style.shader_variant:
 		out.append("River and pond use different shader variants; the junction cannot blend them seamlessly.")
 	return out
 

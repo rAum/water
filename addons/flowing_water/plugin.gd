@@ -12,7 +12,9 @@ const ADDON := "res://addons/flowing_water/"
 
 var _river_gizmos: EditorNode3DGizmoPlugin
 var _pond_gizmos: EditorNode3DGizmoPlugin
+var _vortex_gizmos: EditorNode3DGizmoPlugin
 var _inspector: EditorInspectorPlugin
+var _toolbar: Control
 
 
 func _enter_tree() -> void:
@@ -23,19 +25,29 @@ func _enter_tree() -> void:
 	add_node_3d_gizmo_plugin(_river_gizmos)
 	_pond_gizmos = preload(ADDON + "editor/pond_gizmo.gd").new()
 	add_node_3d_gizmo_plugin(_pond_gizmos)
+	_vortex_gizmos = preload(ADDON + "editor/vortex_gizmo.gd").new()
+	add_node_3d_gizmo_plugin(_vortex_gizmos)
 	_inspector = preload(ADDON + "editor/inspector_buttons.gd").new()
 	_inspector.undo_redo = get_undo_redo()
 	add_inspector_plugin(_inspector)
+	_toolbar = preload(ADDON + "editor/editor_toolbar.gd").new()
+	add_control_to_container(CONTAINER_SPATIAL_EDITOR_MENU, _toolbar)
 
 
 func _exit_tree() -> void:
 	remove_autoload_singleton(AUTOLOAD_NAME)
 	remove_node_3d_gizmo_plugin(_river_gizmos)
 	remove_node_3d_gizmo_plugin(_pond_gizmos)
+	remove_node_3d_gizmo_plugin(_vortex_gizmos)
 	remove_inspector_plugin(_inspector)
+	if _toolbar != null:
+		remove_control_from_container(CONTAINER_SPATIAL_EDITOR_MENU, _toolbar)
+		_toolbar.queue_free()
 	_river_gizmos = null
 	_pond_gizmos = null
+	_vortex_gizmos = null
 	_inspector = null
+	_toolbar = null
 
 
 func _get_plugin_name() -> String:

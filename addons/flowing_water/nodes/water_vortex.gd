@@ -2,6 +2,7 @@
 # SPDX-License-Identifier: Apache-2.0
 
 @tool
+@icon("../editor/icons/water_vortex.svg")
 class_name WaterVortex
 extends Node3D
 ## Free-surface whirlpool matching Euler pressure-balance vortex model.
@@ -9,15 +10,59 @@ extends Node3D
 ## swirling inward velocity to WaterManager CPU queries so floating objects
 ## physically spiral toward the eye and pitch/roll with the funnel walls.
 
-@export var enabled := true
-@export_range(0.0, 1.0) var strength := 1.0
-@export_range(0.2, 4.0) var radius := 1.0
-@export_range(0.0, 10.4) var funnel_depth := 2.4
-@export_range(0.0, 60.0) var spin := 27.4
-@export_range(0.0, 30.0) var draw := 8.3
-@export_range(0.5, 20.0) var core := 4.35
-@export_range(2.0, 40.0) var outer_radius := 14.0
-@export_range(0.0, 2.0) var wander := 0.25
+@export_group("Shape")
+## Inner eye radius of the whirlpool funnel (metres).
+@export_range(0.2, 4.0, 0.05) var radius := 1.0:
+	set(v):
+		radius = v
+		update_gizmos()
+		update_configuration_warnings()
+## Total outer radius where funnel depression and swirl fade smoothly to zero (metres).
+@export_range(2.0, 40.0, 0.25) var outer_radius := 14.0:
+	set(v):
+		outer_radius = v
+		update_gizmos()
+		update_configuration_warnings()
+## Maximum vertical depression at the vortex eye below the water surface (metres).
+@export_range(0.0, 10.4, 0.05) var funnel_depth := 2.4:
+	set(v):
+		funnel_depth = v
+		update_gizmos()
+		update_configuration_warnings()
+
+@export_group("Flow")
+## Toggle the whirlpool effect without removing the node from the scene.
+@export var enabled := true:
+	set(v):
+		enabled = v
+		update_gizmos()
+		update_configuration_warnings()
+## Overall strength multiplier for both surface depression and current velocity (0..1).
+@export_range(0.0, 1.0, 0.01) var strength := 1.0:
+	set(v):
+		strength = v
+		update_gizmos()
+		update_configuration_warnings()
+## Tangential swirl intensity (m^2/s). Higher = faster circular orbit around the eye.
+@export_range(0.0, 60.0, 0.2) var spin := 27.4:
+	set(v):
+		spin = v
+		update_gizmos()
+## Radial inward pull toward the eye (m^2/s). Higher = stronger suction.
+@export_range(0.0, 30.0, 0.1) var draw := 8.3
+## Core softening parameter preventing infinite velocity right at r = 0 (m^2).
+@export_range(0.5, 20.0, 0.1) var core := 4.35
+## Gentle horizontal wandering amplitude of the vortex eye (metres).
+@export_range(0.0, 2.0, 0.05) var wander := 0.25
+
+
+func _get_configuration_warnings() -> PackedStringArray:
+	var out := PackedStringArray()
+	if outer_radius <= radius * 1.5:
+		out.append("outer_radius should be at least 1.5x radius for a smooth funnel fade.")
+	if enabled and strength <= 0.001:
+		out.append("Vortex is enabled but strength is 0.")
+	return out
 
 
 func _ready() -> void:

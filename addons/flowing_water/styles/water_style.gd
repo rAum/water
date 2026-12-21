@@ -9,23 +9,26 @@ extends Resource
 
 ## REALISTIC: procedural detail. STYLIZED: bands and hard foam edges.
 ## FLOW_TEXTURES (the default): wave and foam maps that ride the baked current; on ponds
-## the waves run with the wind. NEXTGEN: upgraded physical alternative inspired by
-## nextgen-water (2-band spectral wind, rolling wave packets, 3D Snell bed-ray refraction,
-## wave-coupled Jacobian caustics, two-segment optics, anisotropic sun glitter & vortex).
+## the waves run with the wind. NEXTGEN: upgraded physical variant (2-band spectral wind,
+## rolling wave packets, 3D Snell bed-ray refraction, wave-coupled Jacobian caustics,
+## two-segment Beer-Lambert optics, planar reflections, anisotropic sun glitter & vortex).
 enum Variant { REALISTIC, STYLIZED, FLOW_TEXTURES, NEXTGEN }
 
 const WAVE_MAPS_PATH := "res://addons/flowing_water/render/water_flow_waves.png"
 const FOAM_MAP_PATH := "res://addons/flowing_water/render/water_flow_foam.png"
 
 ## Which compiled shader variant this style uses. Bodies that blend at a
-## junction must use the same variant.
+## junction must use the same variant. Changing this updates visible inspector groups.
 @export var shader_variant: Variant = Variant.FLOW_TEXTURES:
 	set(v):
 		shader_variant = v
 		emit_changed()
+		notify_property_list_changed()
 
 @export_group("Colour")
-## Light absorbed per metre of water, per channel. Higher = murkier.
+## Inverse RGB absorption coefficient per metre of water (NOT the target colour).
+## Higher R absorbs red light first -> bluer water; higher B absorbs blue -> warmer/olive water.
+## Examples: mountain Color(0.35, 0.12, 0.08), lowland Color(0.45, 0.25, 0.55).
 @export var absorption: Color = Color(0.25, 0.06, 0.04):
 	set(v):
 		absorption = v
@@ -296,11 +299,27 @@ const FOAM_MAP_PATH := "res://addons/flowing_water/render/water_flow_foam.png"
 	set(v):
 		nextgen_swash_strength = v
 		emit_changed()
-## Strength of close-range porous 2-layer parallax foam cap over wet base.
+## Strength of close-range advected 3D foam bubble relief over wet foam bases.
 @export_range(0.0, 2.0) var nextgen_close_foam_parallax: float = 1.0:
 	set(v):
 		nextgen_close_foam_parallax = v
 		emit_changed()
+
+
+func _validate_property(property: Dictionary) -> void:
+	var name: String = property["name"]
+	var usage: int = property["usage"]
+	var hide := false
+	if name.begins_with("nextgen_"):
+		hide = shader_variant != Variant.NEXTGEN
+	elif name in ["color_bands", "hard_foam_edge", "shoreline_width", "sharp_highlights", "depth_gradient"]:
+		hide = shader_variant != Variant.STYLIZED
+	elif name in ["wave_maps", "foam_map", "chop_tile_size", "swell_tile_size", "foam_map_tile_size", "chop_speed", "swell_speed", "speed_whitewater"]:
+		hide = shader_variant != Variant.FLOW_TEXTURES and shader_variant != Variant.NEXTGEN
+	elif name == "foam_texture":
+		hide = shader_variant == Variant.FLOW_TEXTURES or shader_variant == Variant.NEXTGEN
+	if hide:
+		property["usage"] = usage & ~PROPERTY_USAGE_EDITOR
 
 
 static var _fallback: WaterStyle

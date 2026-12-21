@@ -205,6 +205,14 @@ var _junctions: Array[Node3D] = []
 var _ripples: RippleSim
 var _wind_spec: WaterWindSpectrum
 var _planar_mirror: WaterPlanarMirror
+## When true, live half-res planar reflections for NEXTGEN water also render inside the 3D editor viewport.
+var editor_mirror_preview := true:
+	set(v):
+		editor_mirror_preview = v
+		if _planar_mirror != null:
+			_planar_mirror.editor_preview = v
+			if not v:
+				_planar_mirror.deactivate()
 var _splash: FlowingWaterSplash
 var _player_pos := Vector3.ZERO
 var _has_focus_pos := false
@@ -333,10 +341,12 @@ func _process(delta: float) -> void:
 		var w2 := Vector2(w.x, w.z)
 		_wind_spec.step(water_time, w2, 1.0)
 	_publish_sun_and_vortex(delta)
+	if _planar_mirror != null:
+		_planar_mirror.editor_preview = editor_mirror_preview
+		var mirror_under := false if Engine.is_editor_hint() else _camera_under
+		_planar_mirror.configure(_bodies, _junctions, quality, mirror_under)
 	if not Engine.is_editor_hint():
 		_update_underwater(delta)
-		if _planar_mirror != null:
-			_planar_mirror.configure(_bodies, _junctions, quality, _camera_under)
 		if _rain != null:
 			_rain.follow(get_viewport().get_camera_3d() if get_viewport() != null else null,
 				_camera_under, get_wind(_player_pos), delta)
