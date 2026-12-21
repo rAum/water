@@ -10,6 +10,7 @@ extends CanvasLayer
 ##   T    raindrop ripples on the water alone, on / off (rain_ripples)
 ##   6    water detail: FLOW_TEXTURES -> SIERRA -> REALISTIC, same style otherwise
 ##   P    toggle Sierra polarizing filter (cuts surface glare)
+##   M    mud / storm turbidity: 0.0 / 0.20 / 0.45 / 0.75 / 1.0 (independent of rain)
 ##   L    drop a floating log at the LogSpawn marker (if the scene has one)
 ##   [ ]  less / more water: scales every river's discharge and re-bakes the
 ##        flow at runtime (WaterRiver.discharge; junction chains re-solve in order)
@@ -26,6 +27,7 @@ const LOG_SCENE := "res://examples/shared/log.tscn"
 const TOUR := ["res://examples/demo/demo.tscn", "res://examples/09_cascade.tscn"]
 var _style_idx := 0
 var _rain_step := 0
+var _mud_step := 0
 var _label: Label
 var _status := ""
 var _help := false
@@ -54,9 +56,9 @@ func _refresh() -> void:
 	if _help:
 		keys = _full_help()
 	else:
-		keys = "1-4 debug views   Q quality   R rain   T ripples   [ ] flow"
+		keys = "1-4 debug views   Q quality   R rain   T ripples   M mud   [ ] flow"
 		if allow_style_cycle:
-			keys += "   5 style   6 flow textures on/off"
+			keys += "   5 style   6 variant   P polarizer"
 		if _spawn() != null:
 			keys += "   L drop a log"
 		if get_parent().get_node_or_null("Player") != null:
@@ -84,6 +86,7 @@ func _full_help() -> String:
 	lines.append("Q quality preset: Deck / Low / Medium / High (now %s)" % q)
 	lines.append("R rain: off / drizzle / shower / downpour - drops ring the water, rivers run muddy")
 	lines.append("T raindrop ripples on the water alone, without falling rain")
+	lines.append("M mud / storm turbidity: 0.0 / 0.20 / 0.45 / 0.75 / 1.0 (independent of rain)")
 	if allow_style_cycle:
 		lines.append("5 next style: " + ", ".join(STYLES))
 	lines.append("6 water detail: flow textures / sierra (upgraded) / procedural")
@@ -237,8 +240,19 @@ func _unhandled_input(event: InputEvent) -> void:
 			_status = "view: " + ["final", "flow speed", "foam mask", "depth"][view]
 		KEY_5:
 			if allow_style_cycle:
+				var cur_variant := -1
+				var cur_polarizer := 0.0
+				for b in bodies:
+					if b.style != null and b.style.shader_variant != WaterStyle.Variant.STYLIZED:
+						cur_variant = b.style.shader_variant
+						cur_polarizer = b.style.sierra_polarizer
+						break
 				_style_idx = (_style_idx + 1) % STYLES.size()
-				var st: WaterStyle = load("res://addons/flowing_water/styles/%s.tres" % STYLES[_style_idx])
+				var src_st: WaterStyle = load("res://addons/flowing_water/styles/%s.tres" % STYLES[_style_idx])
+				var st: WaterStyle = src_st.duplicate() if src_st != null else null
+				if st != null and cur_variant >= 0 and st.shader_variant != WaterStyle.Variant.STYLIZED:
+					st.shader_variant = cur_variant
+					st.sierra_polarizer = cur_polarizer
 				for b in bodies:
 					b.style = st
 				_status = "style: " + STYLES[_style_idx]
@@ -246,6 +260,13 @@ func _unhandled_input(event: InputEvent) -> void:
 			_status = _toggle_flow_textures(bodies)
 		KEY_P:
 			_status = _toggle_polarizer(bodies)
+		KEY_M:
+			var mgr_m := get_tree().root.get_node_or_null("WaterManager")
+			if mgr_m != null:
+				_mud_step = (_mud_step + 1) % 5
+				var mud: float = [0.0, 0.2, 0.45, 0.75, 1.0][_mud_step]
+				mgr_m.storm_turbidity = mud
+				_status = "mud / storm_turbidity: %.2f" % mud
 		KEY_Q:
 			var mgr := get_tree().root.get_node_or_null("WaterManager")
 			if mgr != null:
