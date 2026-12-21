@@ -1,0 +1,14 @@
+[remap]
+
+importer="glsl"
+type="RDShaderFile"
+uid="uid://d4mn7md2h1fxs"
+path="res://.godot/imported/wind_spectrum.glsl-c6e8b2c724bb03c17805debe8b000370.res"
+
+[deps]
+
+source_file="res://addons/flowing_water/render/wind_spectrum.glsl"
+dest_files=["res://.godot/imported/wind_spectrum.glsl-c6e8b2c724bb03c17805debe8b000370.res"]
+
+[params]
+

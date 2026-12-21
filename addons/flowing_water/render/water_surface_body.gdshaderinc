@@ -33,6 +33,7 @@
 
 #include "water_common.gdshaderinc"
 #include "water_compat.gdshaderinc"
+#include "water_sierra_inc.gdshaderinc"
 
 // Every animation of the surface runs on the manager's clock, not on the
 // engine's TIME: the CPU then knows exactly which wave is under the camera
@@ -283,6 +284,12 @@ void vertex() {
 	float shore = smoothstep(0.02, 0.2, depth);
 	float blend_w = water_blend_w(v_metric.y);
 	float wave_amp_style = mix(style_wave_height, style_b_wave_height, blend_w);
+#ifdef SIERRA
+	float s_roller = mix(style_sierra_roller, style_b_sierra_roller, blend_w);
+	float s_swash = mix(style_sierra_swash, style_b_sierra_swash, blend_w);
+	v_sierra = vec4(0.0);
+	vec2 sierra_orbit_xz = vec2(0.0);
+#endif
 
 	v_wave_slope = vec2(0.0);
 	float dist = length(wp - (INV_VIEW_MATRIX * vec4(0.0, 0.0, 0.0, 1.0)).xyz);
@@ -309,12 +316,55 @@ void vertex() {
 	if (wind_ripple_strength > 0.001) {
 		float ww_h = mix(style_wind_wave_height, style_b_wind_wave_height, blend_w);
 		float calm = 1.0 - clamp(speed / 0.6, 0.0, 1.0);
+#ifdef SIERRA
+		vec2 s_orb, s_ls;
+		float sw_scale = (ww_h / 0.015) * (wind_ripple_strength / 0.4) * calm * shore * dist_fade * smoothstep(0.1, 0.5, depth);
+		lift += sierra_spectral_swell(wp.xz, sw_scale, s_orb, s_ls);
+		sierra_orbit_xz += s_orb;
+		v_wave_slope += vec2(dot(vec3(s_ls.x, 0.0, s_ls.y), v_side), dot(vec3(s_ls.x, 0.0, s_ls.y), v_tan));
+		vec3 swash = sierra_shore_waves(wp.xz, depth, TIME, wind_dir, s_swash * calm * dist_fade * (wind_ripple_strength / 0.4));
+		lift += swash.z;
+		v_wave_slope += vec2(dot(vec3(swash.x, 0.0, swash.y), v_side), dot(vec3(swash.x, 0.0, swash.y), v_tan));
+#else
 		float wh = wind_waves(wp.xz, TIME, wind_dir, 1).x / WIND_WAVE_REF_H;
 		lift += wh * ww_h * (wind_ripple_strength / 0.4) * calm * shore * dist_fade
 			* smoothstep(0.1, 0.5, depth);
+#endif
 	}
+#ifdef SIERRA
+	// 6 staggered finite-duration rolling wave packets & orbital crest lift in rapids
+	float s_energy = shore * dist_fade * (1.0 - fall) * smoothstep(0.17, 0.65, fl.b) * smoothstep(0.48, 3.1, speed) * s_roller * (1.0 - COLOR.g);
+	if (s_energy > 0.001) {
+		float swell_n = textureLod(noise_tex, v_metric * vec2(0.08, 0.05) - vec2(0.0, TIME * 0.03), 1.0).b;
+		vec3 pkt = sierra_train(v_metric, swell_n, TIME) * s_energy;
+		float b_head = sierra_breaker_head(ax.r + pkt.z, s_energy);
+		lift += pkt.z + b_head;
+		v_sierra.x = pkt.z + b_head;
+		v_sierra.y = max(lift, 0.0);
+		v_wave_slope -= pkt.xy * 1.15;
+		sierra_orbit_xz += sierra_roller_shift(pkt.xy, s_energy, fl.rg, ax.r + pkt.z);
+	}
+	// Free-surface whirlpool depression (WaterVortex)
+	vec2 v_sl;
+	float v_wt, v_sp;
+	float v_h = sierra_vortex_disp(wp.xz, v_sl, v_wt, v_sp);
+	if (v_wt > 0.0005) {
+		lift += v_h * (1.0 - fall);
+		v_wave_slope -= vec2(dot(vec3(v_sl.x, 0.0, v_sl.y), v_side), dot(vec3(v_sl.x, 0.0, v_sl.y), v_tan));
+		v_sierra.zw = vec2(v_wt, v_sp);
+	}
+#endif
 #else
 	float lift = ax.r * (1.0 - fall) * shore * (1.0 - COLOR.g);
+#ifdef SIERRA
+	vec2 v_sl;
+	float v_wt, v_sp;
+	float v_h = sierra_vortex_disp(wp.xz, v_sl, v_wt, v_sp);
+	if (v_wt > 0.0005) {
+		lift += v_h * (1.0 - fall);
+		v_sierra.zw = vec2(v_wt, v_sp);
+	}
+#endif
 #endif
 	// (the pool's waves and ripples stay in the pool: under the foot of a
 	// fall the bake already holds pool water, whose waves would push the
@@ -384,6 +434,9 @@ void vertex() {
 	// must move the same way as the upper one, or it would rise through it
 	// wherever the surface is drawn down)
 	vec3 disp = v_norm0 * ((COLOR.a > 0.5 ? lift : -lift) + swell) + vec3(0.0, blend_lift * COLOR.g, 0.0);
+#ifdef SIERRA
+	disp.xz += sierra_orbit_xz * (COLOR.a > 0.5 ? 1.0 : 0.0) * (1.0 - fall);
+#endif
 	v_world = wp + disp;
 	VERTEX += transpose(mat3(MODEL_MATRIX)) * disp;
 }
@@ -438,6 +491,12 @@ void fragment() {
 	float s_ww_detail = mix(style_wind_wave_detail, style_b_wind_wave_detail, blend_w);
 	float s_shore_foam = mix(style_shore_foam, style_b_shore_foam, blend_w);
 	float s_inflow_foam = mix(style_inflow_foam, style_b_inflow_foam, blend_w);
+#ifdef SIERRA
+	float s_glitter = mix(style_sierra_glitter, style_b_sierra_glitter, blend_w);
+	float s_sierra_scatter = mix(style_sierra_scatter, style_b_sierra_scatter, blend_w);
+	float s_polarizer = mix(style_sierra_polarizer, style_b_sierra_polarizer, blend_w);
+	float s_close_foam = mix(style_sierra_close_foam, style_b_sierra_close_foam, blend_w);
+#endif
 	// still water (a pond or lake: a body with wind ripples), and how calm it is here
 	bool lake = wind_ripple_strength > 0.001;
 	float still = 1.0 - clamp(speed / 0.5, 0.0, 1.0);
@@ -587,6 +646,10 @@ void fragment() {
 	// --- white water: the baked mask is a threshold on the moving lace -------
 	// coverage curve: thin lace at low mask, closed white only near 1
 	float cover = clamp(pow(max(mask - 0.16, 0.0) / 0.84, 2.1) * s_foam_amount, 0.0, 1.0);
+#ifdef SIERRA
+	// Spilling breaker foam on steep rolling wave crests in rapids
+	cover = clamp(cover + smoothstep(0.018, 0.11, v_sierra.x) * 0.38 * smoothstep(0.20, 0.65, mask), 0.0, 1.0);
+#endif
 #ifdef FLOW_TEXTURES
 	// The speed itself decides how broken the water is. Faster than its own
 	// waves can run (Froude number above 1) a stream cannot smooth itself out
@@ -790,6 +853,13 @@ void fragment() {
 			- vec2(0.0, fract(TIME * 0.36 / flowtex_chop_tile))).rg - 0.5;
 		g += transpose(mb) * pw * 0.3 * gust;
 #endif
+#ifdef SIERRA
+		// Crisp multi-scale spectral capillary slopes on calm ponds/lakes
+		vec2 sp1 = texture(flowing_water_wind_map, v_world.xz / 5.82).ba - 0.5;
+		mat2 sp_rot = mat2(vec2(0.84, 0.54), vec2(-0.54, 0.84));
+		vec2 sp2 = texture(flowing_water_wind_map, (sp_rot * v_world.xz) / 2.15 + vec2(0.27, 0.43)).ba - 0.5;
+		g += (sp1 * 0.38 + transpose(sp_rot) * sp2 * 0.28) * mix(0.75, 1.25, gust);
+#endif
 #else
 		vec2 w1 = texture(noise_tex, v_world.xz * 0.85 - TIME * wind_dir * 0.3).rg - 0.5;
 		g += w1 * 0.36 * gust;
@@ -886,7 +956,16 @@ void fragment() {
 		n_world = -n_world;
 	}
 	float ndv = max(dot(n_world, view_dir), 0.02);
+#ifdef SIERRA
+	vec3 s_n_dx = dFdx(n_world);
+	vec3 s_n_dy = dFdy(n_world);
+	vec2 s_px_x = dFdx(v_world.xz);
+	vec2 s_px_z = dFdy(v_world.xz);
+	vec3 s_cam_up = vec3(INV_VIEW_MATRIX[1].xyz);
+	float fresnel = sierra_film_fresnel(view_dir, n_world, max(baked_depth, 0.02), s_polarizer, s_cam_up);
+#else
 	float fresnel = 0.02 + 0.98 * pow(1.0 - ndv, 5.0);
+#endif
 	// from under water, beyond the critical angle the surface is a mirror of
 	// the water below (total internal reflection); inside it is a window
 	float tir = from_below ? 1.0 - smoothstep(0.6, 0.72, ndv) : 0.0;
@@ -969,6 +1048,14 @@ void fragment() {
 #ifdef USE_SCREEN_TEXTURE
 	vec2 ruv = SCREEN_UV;
 #if defined(REFRACTION_FULL) || defined(REFRACTION_SIMPLE)
+#if defined(SIERRA) && defined(REFRACTION_FULL) && defined(USE_DEPTH_BUFFER)
+	// 3D Snell-refracted bed ray with 2-sample chord intersection against depth_tex
+	vec3 s_view_n = normalize((VIEW_MATRIX * vec4(n_world, 0.0)).xyz);
+	vec3 s_view_ray = refract(normalize(VERTEX), s_view_n, 0.7502);
+	vec4 s_bed_hit = sierra_bed_ray(SCREEN_UV, VERTEX, s_view_ray, frag_depth_lin, baked_depth, s_refraction, PROJECTION_MATRIX, INV_PROJECTION_MATRIX, depth_tex);
+	ruv = s_bed_hit.xy;
+	thickness = min(thickness, max(s_bed_hit.z, baked_depth * 0.25));
+#else
 	// The bed seen through a tilted surface shifts by about the water
 	// thickness times the slope (times 1 - 1/n); on screen that is metres
 	// over the height the view covers at this distance. (A fixed screen
@@ -989,6 +1076,7 @@ void fragment() {
 	if (r_depth_lin < frag_depth_lin - 0.02) {
 		ruv = SCREEN_UV;
 	}
+#endif
 #endif
 #endif
 	// turbid water blurs what is behind it: read a lower mip
@@ -1081,6 +1169,12 @@ void fragment() {
 				// a depth step (an object's silhouette) has no surface of its own
 				float step_px = max(length(dFdx(bed)), length(dFdy(bed))) / max(dist * 0.002, 1e-4);
 				float flat_w = smoothstep(0.45, 0.85, bed_n.y) * (1.0 - smoothstep(4.0, 12.0, step_px));
+#ifdef SIERRA
+				// Wave-coupled Jacobian caustics driven by the live animated wave slopes
+				float j_caus = sierra_bed_focus(bed.xz, column, flow, speed, lake, wind_ripple_strength / 0.4,
+					normalize(flowing_water_sun_dir), s_caustics_size, TIME, dist, bed_n.y, step_px);
+				scene_refr *= mix(1.0, j_caus, clamp(s_caustics * t_sed * t_sed, 0.0, 1.6));
+#else
 				vec2 cuv = bed.xz * (1.0 / max(s_caustics_size, 0.1));
 				float c1 = texture(noise_tex, cuv + TIME * vec2(0.021, 0.14)).a;
 #ifdef CAUSTICS_FULL
@@ -1094,6 +1188,7 @@ void fragment() {
 				// focused light is taken from the gaps between the lines: the
 				// bed gets a pattern, not a uniform brightening that burns out
 				scene_refr *= 1.0 + (caus - 0.18) * s_caustics * focus * 0.8;
+#endif
 			}
 		}
 #endif
@@ -1288,6 +1383,35 @@ void fragment() {
 		// in-scattered light is lit albedo; the refracted bed is emission
 		vec3 albedo = scatter * (1.0 - transmit);
 		vec3 emission = scene_refr * transmit * (1.0 - fresnel);
+#ifdef SIERRA
+		// Two-segment Beer-Lambert optics: lit/shadowed volume scattering goes to
+		// ALBEDO; ONLY refracted bed radiance goes to EMISSION (no unlit milkiness).
+		float s_drop = min(thickness * max(abs(view_dir.y), 0.35), baked_depth + 0.15);
+		vec3 s_sun_l = normalize(flowing_water_sun_dir);
+		vec3 s_albedo, s_emission;
+		sierra_two_segment_optics(s_absorption, s_scatter, s_sediment, s_clarity,
+			t_sed, thickness, s_drop, aer, scene_refr, n_world, view_dir, s_sun_l,
+			s_sierra_scatter, fresnel, s_albedo, s_emission);
+		albedo = s_albedo;
+		emission = s_emission;
+		if (!from_below && v_fall_t < 0.001) {
+			float s_pockets = (d1.b - 0.5) * 1.6;
+			vec4 s_aer = sierra_aerated_subsurface(aer, v_plunge, thickness,
+				n_world, s_sun_l, s_pockets, s_sierra_scatter);
+			albedo = mix(albedo, s_aer.rgb, s_aer.a);
+			emission *= (1.0 - s_aer.a * 0.82);
+			// Dark meniscus contact shade along shallow edges and around boulders (emission only)
+			float s_contact = 1.0 - 0.18 * (1.0 - smoothstep(0.01, 0.10, s_drop));
+			emission *= s_contact;
+		}
+		// Spiral foam streaks around an active WaterVortex funnel
+		if (v_sierra.z > 0.02) {
+			float vf_n = texture(flow_streaks_tex, vec2(v_sierra.w * 0.45, length(v_world.xz - flowing_water_vortex_pos.xy) * 0.22 - TIME * 0.18)).r;
+			float v_foam = smoothstep(0.28, 0.72, vf_n + v_sierra.z * 0.42) * v_sierra.z;
+			foam = max(foam, v_foam * 0.92);
+			cover = max(cover, v_foam * 0.85);
+		}
+#endif
 		// thin foam is a film of bubbles you can see through; only dense
 		// foam is opaque. The fine layer gives it grain up close.
 		float grain = smoothstep(0.15, 0.85, clamp((pattern - 0.4) * 1.8 + 0.5, 0.0, 1.0) * 0.45 + fine * 0.55);
@@ -1337,8 +1461,31 @@ void fragment() {
 #endif
 		foam_col = mix(foam_col, sheet_col, max(fall_amt, flank * max(lower, smoothstep(-0.02, 0.02, v_fall_t))));
 		foam_a = mix(foam_a, fall_white * 0.97, max(fall_amt, flank * max(lower, smoothstep(-0.02, 0.02, v_fall_t))));
+#ifdef SIERRA
+		if (!from_below && v_fall_t < 0.001) {
+			// Close-range 2-layer porous foam cap with view parallax over a wet base
+			foam_col = sierra_close_foam_stack(foam_col, cover, pattern,
+				streaks, n_world, view_dir, v_world.xz, v_sierra.y, dist, s_close_foam);
+		}
+#endif
 		albedo = mix(albedo, foam_col, foam_a);
 		emission *= 1.0 - foam_a;
+#ifdef SIERRA
+		if (!from_below && v_fall_t < 0.001) {
+			// Backlit emerald/teal translucency through thin breaking wave crests
+			vec3 s_sun_c = normalize(flowing_water_sun_dir);
+			emission += sierra_crest_light_through(n_world, view_dir, s_sun_c, v_sierra.x, mask, fresnel, s_sierra_scatter) * (1.0 - foam_a);
+			// Anisotropic GGX solar disk, wind micro-facet glitter & warm low-sun arc
+			vec2 s_long_sl = vec2(0.0);
+			if (lake) {
+				s_long_sl = (textureLod(flowing_water_wind_map, v_world.xz / 26.4, 0.0).rg - 0.5) * 0.5 * (wind_ripple_strength / 0.4);
+			}
+			float s_sun_rough = clamp(s_roughness + speed * 0.015 + rain_rough * 0.3, 0.0, 1.0);
+			emission += sierra_direct_sun(view_dir, n_world, s_long_sl, v_world.xz, s_sun_rough, dist, lake,
+				wind_ripple_strength / 0.4, s_glitter, s_polarizer, s_cam_up,
+				vec3(dot(s_n_dx, s_n_dx), dot(s_n_dy, s_n_dy), 0.0), s_px_x, s_px_z) * (1.0 - foam_a * 0.92);
+		}
+#endif
 		float rough = clamp(s_roughness + speed * 0.015, 0.0, 1.0);
 		float spec = s_specular;
 		if (s_sharp > 0.5) {

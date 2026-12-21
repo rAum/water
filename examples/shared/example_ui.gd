@@ -8,8 +8,8 @@ extends CanvasLayer
 ##   R    rain: off / drizzle / shower / downpour (WaterManager.rain_intensity: falling
 ##        streaks, rain_ripples: drops ringing the water, storm_turbidity: mud)
 ##   T    raindrop ripples on the water alone, on / off (rain_ripples)
-##   6    water detail: painted maps riding the current (WaterStyle.Variant
-##        FLOW_TEXTURES) or procedural (REALISTIC), same style otherwise
+##   6    water detail: FLOW_TEXTURES -> SIERRA -> REALISTIC, same style otherwise
+##   P    toggle Sierra polarizing filter (cuts surface glare)
 ##   L    drop a floating log at the LogSpawn marker (if the scene has one)
 ##   [ ]  less / more water: scales every river's discharge and re-bakes the
 ##        flow at runtime (WaterRiver.discharge; junction chains re-solve in order)
@@ -86,7 +86,8 @@ func _full_help() -> String:
 	lines.append("T raindrop ripples on the water alone, without falling rain")
 	if allow_style_cycle:
 		lines.append("5 next style: " + ", ".join(STYLES))
-	lines.append("6 water detail: painted maps riding the current / procedural")
+	lines.append("6 water detail: flow textures / sierra (upgraded) / procedural")
+	lines.append("P toggle Sierra polarizer filter")
 	if _spawn() != null:
 		lines.append("L drop a floating log upstream")
 	lines.append("In the editor: select a river for discharge, widths, waterfall threshold;")
@@ -169,23 +170,51 @@ func _water_bodies(n: Node, out: Array) -> void:
 		_water_bodies(c, out)
 
 
-## Switches every realistic river and pond between painted maps that ride the current
-## and procedural detail. Works on copies: the saved styles stay as they are.
+## Cycles every realistic river and pond between FLOW_TEXTURES, SIERRA, and REALISTIC.
+## Works on copies: the saved styles stay as they are.
 func _toggle_flow_textures(bodies: Array) -> String:
-	var on := false
+	var next_v: int = WaterStyle.Variant.FLOW_TEXTURES
 	var found := false
 	for r in bodies:
 		if r.style == null or r.style.shader_variant == WaterStyle.Variant.STYLIZED:
 			continue
 		if not found:
-			on = r.style.shader_variant != WaterStyle.Variant.FLOW_TEXTURES
+			var cur: int = r.style.shader_variant
+			if cur == WaterStyle.Variant.FLOW_TEXTURES:
+				next_v = WaterStyle.Variant.SIERRA
+			elif cur == WaterStyle.Variant.SIERRA:
+				next_v = WaterStyle.Variant.REALISTIC
+			else:
+				next_v = WaterStyle.Variant.FLOW_TEXTURES
 			found = true
 		var st: WaterStyle = r.style.duplicate()
-		st.shader_variant = WaterStyle.Variant.FLOW_TEXTURES if on else WaterStyle.Variant.REALISTIC
+		st.shader_variant = next_v
 		r.style = st
 	if not found:
-		return "flow textures: not for stylized water"
-	return "water detail: " + ("painted maps riding the current" if on else "procedural")
+		return "water detail: not for stylized water"
+	var label := "painted maps (FLOW_TEXTURES)"
+	if next_v == WaterStyle.Variant.SIERRA:
+		label = "Sierra upgraded (SIERRA)"
+	elif next_v == WaterStyle.Variant.REALISTIC:
+		label = "procedural (REALISTIC)"
+	return "water detail: " + label
+
+
+func _toggle_polarizer(bodies: Array) -> String:
+	var found := false
+	var on := false
+	for r in bodies:
+		if r.style == null or r.style.shader_variant != WaterStyle.Variant.SIERRA:
+			continue
+		if not found:
+			on = r.style.sierra_polarizer < 0.2
+			found = true
+		var st: WaterStyle = r.style.duplicate()
+		st.sierra_polarizer = 0.85 if on else 0.0
+		r.style = st
+	if not found:
+		return "polarizer: switch to SIERRA (key 6) first"
+	return "Sierra polarizer: " + ("ON (0.85)" if on else "OFF (0.0)")
 
 
 ## This scene's place in TOUR, or -1.
@@ -215,6 +244,8 @@ func _unhandled_input(event: InputEvent) -> void:
 				_status = "style: " + STYLES[_style_idx]
 		KEY_6:
 			_status = _toggle_flow_textures(bodies)
+		KEY_P:
+			_status = _toggle_polarizer(bodies)
 		KEY_Q:
 			var mgr := get_tree().root.get_node_or_null("WaterManager")
 			if mgr != null:

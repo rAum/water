@@ -27,25 +27,25 @@ const PRESETS := {
 		"shader_suffix": "deck", "vertex_wave_dist": 25.0, "ripple_grid": 128,
 		"ripple_steps": 1, "map_size": 192, "caustics": 1.0, "spray": 0.35,
 		"underwater_full": false, "underwater_shafts": 0, "underwater_motes": 0,
-		"rain_drops": 6000, "rain_splashes": 400,
+		"rain_drops": 6000, "rain_splashes": 400, "wind_grid": 64,
 	},
 	Quality.LOW: {
 		"shader_suffix": "low", "vertex_wave_dist": 20.0, "ripple_grid": 0,
 		"ripple_steps": 0, "map_size": 192, "caustics": 0.0, "spray": 0.2,
 		"underwater_full": false, "underwater_shafts": 0, "underwater_motes": 0,
-		"rain_drops": 3500, "rain_splashes": 0,
+		"rain_drops": 3500, "rain_splashes": 0, "wind_grid": 0,
 	},
 	Quality.MEDIUM: {
 		"shader_suffix": "full", "vertex_wave_dist": 40.0, "ripple_grid": 192,
 		"ripple_steps": 2, "map_size": 320, "caustics": 1.0, "spray": 0.7,
 		"underwater_full": true, "underwater_shafts": 6, "underwater_motes": 2,
-		"rain_drops": 12000, "rain_splashes": 900,
+		"rain_drops": 12000, "rain_splashes": 900, "wind_grid": 128,
 	},
 	Quality.HIGH: {
 		"shader_suffix": "full", "vertex_wave_dist": 60.0, "ripple_grid": 256,
 		"ripple_steps": 2, "map_size": 320, "caustics": 1.0, "spray": 1.0,
 		"underwater_full": true, "underwater_shafts": 12, "underwater_motes": 4,
-		"rain_drops": 20000, "rain_splashes": 1600,
+		"rain_drops": 20000, "rain_splashes": 1600, "wind_grid": 128,
 	},
 }
 
@@ -199,9 +199,11 @@ var fall_texture: Texture2D
 var foam_texture: Texture2D
 
 var _bodies: Array[Node3D] = []
+var _vortices: Array[Node3D] = []
 var _rain: WaterRain
 var _junctions: Array[Node3D] = []
 var _ripples: RippleSim
+var _wind_spec: WaterWindSpectrum
 var _splash: FlowingWaterSplash
 var _player_pos := Vector3.ZERO
 var _has_focus_pos := false
@@ -268,6 +270,9 @@ func _ready() -> void:
 	add_child(_ripples)
 	var p: Dictionary = PRESETS[quality]
 	_ripples.configure(p["ripple_grid"], p["ripple_steps"])
+	_wind_spec = WaterWindSpectrum.new()
+	add_child(_wind_spec)
+	_wind_spec.configure(p["wind_grid"])
 	_precompile_shaders()
 
 
@@ -277,6 +282,7 @@ func _precompile_shaders() -> void:
 	for f in ["water_full", "water_deck", "water_low", "water_far",
 			"water_stylized", "water_stylized_low", "water_stylized_far",
 			"water_flowtex_full", "water_flowtex_deck", "water_flowtex_low", "water_flowtex_far",
+			"water_sierra_full", "water_sierra_deck", "water_sierra_low", "water_sierra_far",
 			"water_spray", "water_splash", "water_rain", "water_rain_splash", "rock_receiver"]:
 		load(ADDON + "render/" + f + ".gdshader")
 
@@ -319,6 +325,11 @@ func _process(delta: float) -> void:
 				break
 	if _ripples != null:
 		_ripples.focus_position = _player_pos
+	if _wind_spec != null:
+		var w := get_wind(_player_pos)
+		var w2 := Vector2(w.x, w.z)
+		_wind_spec.step(water_time, w2, 1.0)
+	_publish_sun_and_vortex(delta)
 	if not Engine.is_editor_hint():
 		_update_underwater(delta)
 		if _rain != null:
@@ -361,6 +372,52 @@ func register_junction(j: Node3D) -> void:
 
 func unregister_junction(j: Node3D) -> void:
 	_junctions.erase(j)
+
+
+func register_vortex(v: Node3D) -> void:
+	if not _vortices.has(v):
+		_vortices.append(v)
+
+
+func unregister_vortex(v: Node3D) -> void:
+	_vortices.erase(v)
+
+
+func sample_spectral_height(world_xz: Vector2, t: float) -> float:
+	if _wind_spec == null:
+		return 0.0
+	return _wind_spec.sample_height(world_xz, t)
+
+
+func _publish_sun_and_vortex(delta: float) -> void:
+	var sun := _find_sun(delta)
+	if sun != null and is_instance_valid(sun) and sun.is_inside_tree():
+		var sdir := sun.global_basis.z.normalized() # DirectionalLight3D shines along -Z, so +Z points toward sun
+		var scol := sun.light_color.srgb_to_linear() * sun.light_energy
+		RenderingServer.global_shader_parameter_set("flowing_water_sun_dir", sdir)
+		RenderingServer.global_shader_parameter_set("flowing_water_sun_color", Vector3(scol.r, scol.g, scol.b))
+	var best: Node3D = null
+	var best_d2 := INF
+	for v in _vortices:
+		if not is_instance_valid(v) or not v.is_inside_tree() or not v.has_method("effective_strength"):
+			continue
+		if v.effective_strength() <= 0.0001:
+			continue
+		var d2 := v.global_position.distance_squared_to(_player_pos)
+		if d2 < best_d2:
+			best_d2 = d2
+			best = v
+	if best == null:
+		RenderingServer.global_shader_parameter_set("flowing_water_vortex_pos", Vector4(0.0, 0.0, 0.0, 1.0))
+		RenderingServer.global_shader_parameter_set("flowing_water_vortex_params", Vector4(0.0, 0.0, 14.0, 3.3))
+	else:
+		var eye: Vector2 = best.eye_xz(water_time)
+		var st: float = best.effective_strength()
+		var ratio: float = best.spin / maxf(best.draw, 0.1)
+		RenderingServer.global_shader_parameter_set("flowing_water_vortex_pos",
+			Vector4(eye.x, eye.y, best.funnel_depth * st, maxf(best.radius, 0.2)))
+		RenderingServer.global_shader_parameter_set("flowing_water_vortex_params",
+			Vector4(st, water_time, best.outer_radius, ratio))
 
 
 ## Call after anything that changes what the world map should contain (the
@@ -646,6 +703,12 @@ func query(pos: Vector3, out: WaterQuery = null) -> WaterQuery:
 		out.height = height / total_w
 		out.flow = flow / total_w
 		out.depth = depth / total_w
+		if not _vortices.is_empty():
+			var pxz := Vector2(pos.x, pos.z)
+			for v in _vortices:
+				if is_instance_valid(v) and v.has_method("velocity_at"):
+					var vf: Vector2 = v.velocity_at(pxz, water_time)
+					out.flow += Vector3(vf.x, 0.0, vf.y)
 	return out
 
 
@@ -671,8 +734,19 @@ func drawn_height(pos: Vector3, q: WaterQuery = null) -> float:
 	if q.body != null and q.body.has_method("drawn_height"):
 		var h: float = q.body.drawn_height(pos, water_time)
 		if not is_nan(h):
+			if not _vortices.is_empty():
+				var pxz := Vector2(pos.x, pos.z)
+				for v in _vortices:
+					if is_instance_valid(v) and v.has_method("sink_height"):
+						h += v.sink_height(pxz, water_time)
 			return h
-	return q.height
+	var base_h := q.height
+	if not _vortices.is_empty():
+		var pxz := Vector2(pos.x, pos.z)
+		for v in _vortices:
+			if is_instance_valid(v) and v.has_method("sink_height"):
+				base_h += v.sink_height(pxz, water_time)
+	return base_h
 
 
 ## Bilinear sample of one channel of the water noise texture at a texture
@@ -777,6 +851,10 @@ func _apply_quality() -> void:
 			body.apply_quality()
 	if _ripples != null:
 		_ripples.configure(p["ripple_grid"], p["ripple_steps"])
+	if _ripples != null:
+		_ripples.configure(p["ripple_grid"], p["ripple_steps"])
+	if _wind_spec != null:
+		_wind_spec.configure(p["wind_grid"])
 	_update_rain()
 
 
@@ -815,6 +893,8 @@ func shader_for(style_variant: int, far: bool) -> Shader:
 			name = "water_stylized"
 	elif style_variant == WaterStyle.Variant.FLOW_TEXTURES:
 		name = "water_flowtex_" + ("far" if far else suffix)
+	elif style_variant == WaterStyle.Variant.SIERRA:
+		name = "water_sierra_" + ("far" if far else suffix)
 	else:
 		if far:
 			name = "water_far"
@@ -1334,6 +1414,12 @@ const SHADER_GLOBALS := {
 	"flowing_water_storm_color": ["vec3", Vector3(0.33, 0.24, 0.13)],
 	"flowing_water_rain": ["float", 0.0],
 	"flowing_water_wetness": ["float", 0.0],
+	"flowing_water_wind_map": ["sampler2D", ""],
+	"flowing_water_wind_height": ["sampler2D", ""],
+	"flowing_water_sun_dir": ["vec3", Vector3(0.4, 0.7, 0.5)],
+	"flowing_water_sun_color": ["vec3", Vector3(1.0, 0.96, 0.90)],
+	"flowing_water_vortex_pos": ["vec4", Vector4(0.0, 0.0, 0.0, 1.0)],
+	"flowing_water_vortex_params": ["vec4", Vector4(0.0, 0.0, 14.0, 3.3)],
 }
 
 

@@ -623,21 +623,25 @@ func drawn_height(world_pos: Vector3, t: float) -> float:
 	var lift := (off + h0 * 2.0 * amp + 0.02 * foam) * shore
 	# wind swell: wind_waves(p, t, wind_dir, 1).x / WIND_WAVE_REF_H, first train only
 	if wind_ripples > 0.001 and mgr != null:
-		var wd := Vector2(0.6, 0.8).normalized()
-		var warp := Vector2(
-			mgr.sample_noise(m * 0.045 + t * wd * 0.004, 0),
-			mgr.sample_noise(m * 0.045 + t * wd * 0.004, 1)) - Vector2(0.5, 0.5)
-		var lambda := 5.5
-		var ang := -1.4 * 0.42
-		var steep := 0.11
-		var wdir := Vector2(wd.x * cos(ang) - wd.y * sin(ang), wd.x * sin(ang) + wd.y * cos(ang))
-		var k := TAU / lambda
-		var omega := sqrt(9.81 * k)
-		var ph := wdir.dot(m) * k - omega * t + warp.x * 6.0
-		var wh := (steep / k) * sin(ph) / 0.096
 		var ww_h := style.wind_wave_height if style != null else 0.015
 		var calm := 1.0 - clampf(speed / 0.6, 0.0, 1.0)
-		lift += wh * ww_h * (wind_ripples / 0.4) * calm * shore * smoothstep(0.1, 0.5, depth)
+		if style != null and style.shader_variant == WaterStyle.Variant.SIERRA and mgr.has_method("sample_spectral_height"):
+			var sh: float = mgr.sample_spectral_height(m, t)
+			lift += sh * (ww_h / 0.015) * (wind_ripples / 0.4) * calm * shore * smoothstep(0.1, 0.5, depth)
+		else:
+			var wd := Vector2(0.6, 0.8).normalized()
+			var warp := Vector2(
+				mgr.sample_noise(m * 0.045 + t * wd * 0.004, 0),
+				mgr.sample_noise(m * 0.045 + t * wd * 0.004, 1)) - Vector2(0.5, 0.5)
+			var lambda := 5.5
+			var ang := -1.4 * 0.42
+			var steep := 0.11
+			var wdir := Vector2(wd.x * cos(ang) - wd.y * sin(ang), wd.x * sin(ang) + wd.y * cos(ang))
+			var k := TAU / lambda
+			var omega := sqrt(9.81 * k)
+			var ph := wdir.dot(m) * k - omega * t + warp.x * 6.0
+			var wh := (steep / k) * sin(ph) / 0.096
+			lift += wh * ww_h * (wind_ripples / 0.4) * calm * shore * smoothstep(0.1, 0.5, depth)
 	return level + lift
 
 

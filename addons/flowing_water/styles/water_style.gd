@@ -9,8 +9,10 @@ extends Resource
 
 ## REALISTIC: procedural detail. STYLIZED: bands and hard foam edges.
 ## FLOW_TEXTURES (the default): wave and foam maps that ride the baked current; on ponds
-## the waves run with the wind.
-enum Variant { REALISTIC, STYLIZED, FLOW_TEXTURES }
+## the waves run with the wind. SIERRA: upgraded physical alternative inspired by
+## sierra-water (2-band spectral wind, rolling wave packets, 3D Snell bed-ray refraction,
+## wave-coupled Jacobian caustics, two-segment optics, anisotropic sun glitter & vortex).
+enum Variant { REALISTIC, STYLIZED, FLOW_TEXTURES, SIERRA }
 
 const WAVE_MAPS_PATH := "res://addons/flowing_water/render/water_flow_waves.png"
 const FOAM_MAP_PATH := "res://addons/flowing_water/render/water_flow_foam.png"
@@ -268,6 +270,38 @@ const FOAM_MAP_PATH := "res://addons/flowing_water/render/water_flow_foam.png"
 		depth_gradient = v
 		emit_changed()
 
+@export_group("Sierra")
+## Strength of staggered rolling wave packets and orbital crest lift in rapids.
+@export_range(0.0, 2.0) var sierra_roller_strength: float = 1.0:
+	set(v):
+		sierra_roller_strength = v
+		emit_changed()
+## Strength of wind-aligned anisotropic sun glitter and low-sun horizon arc.
+@export_range(0.0, 2.0) var sierra_glitter_strength: float = 1.0:
+	set(v):
+		sierra_glitter_strength = v
+		emit_changed()
+## Strength of backlit crest translucency and submerged aerated bubble scattering.
+@export_range(0.0, 2.0) var sierra_subsurface_scatter: float = 1.0:
+	set(v):
+		sierra_subsurface_scatter = v
+		emit_changed()
+## Polarizing lens analyser (0 = unfiltered, 1 = cuts s-polarized surface glare).
+@export_range(0.0, 1.0) var sierra_polarizer: float = 0.0:
+	set(v):
+		sierra_polarizer = v
+		emit_changed()
+## Strength of shoaling shoreward swash waves and meniscus edge foam.
+@export_range(0.0, 2.0) var sierra_swash_strength: float = 1.0:
+	set(v):
+		sierra_swash_strength = v
+		emit_changed()
+## Strength of close-range porous 2-layer parallax foam cap over wet base.
+@export_range(0.0, 2.0) var sierra_close_foam_parallax: float = 1.0:
+	set(v):
+		sierra_close_foam_parallax = v
+		emit_changed()
+
 
 static var _fallback: WaterStyle
 
@@ -284,7 +318,7 @@ static func or_default(style: WaterStyle) -> WaterStyle:
 ## Writes every style parameter into a ShaderMaterial, with an optional prefix
 ## ("style_b_" for the second style of a junction blend).
 func apply_to_material(mat: ShaderMaterial, prefix: String = "style_") -> void:
-	if shader_variant == Variant.FLOW_TEXTURES and prefix == "style_":
+	if (shader_variant == Variant.FLOW_TEXTURES or shader_variant == Variant.SIERRA) and prefix == "style_":
 		mat.set_shader_parameter("flow_waves_tex", wave_maps if wave_maps != null else load(WAVE_MAPS_PATH))
 		mat.set_shader_parameter("flow_streaks_tex", foam_map if foam_map != null else load(FOAM_MAP_PATH))
 		mat.set_shader_parameter("flowtex_chop_tile", chop_tile_size)
@@ -293,6 +327,13 @@ func apply_to_material(mat: ShaderMaterial, prefix: String = "style_") -> void:
 		mat.set_shader_parameter("flowtex_chop_speed", chop_speed)
 		mat.set_shader_parameter("flowtex_swell_speed", swell_speed)
 		mat.set_shader_parameter("flowtex_whitewater", speed_whitewater)
+	if shader_variant == Variant.SIERRA:
+		mat.set_shader_parameter(prefix + "sierra_roller", sierra_roller_strength)
+		mat.set_shader_parameter(prefix + "sierra_glitter", sierra_glitter_strength)
+		mat.set_shader_parameter(prefix + "sierra_scatter", sierra_subsurface_scatter)
+		mat.set_shader_parameter(prefix + "sierra_polarizer", sierra_polarizer)
+		mat.set_shader_parameter(prefix + "sierra_swash", sierra_swash_strength)
+		mat.set_shader_parameter(prefix + "sierra_close_foam", sierra_close_foam_parallax)
 	mat.set_shader_parameter(prefix + "absorption", Vector3(absorption.r, absorption.g, absorption.b))
 	mat.set_shader_parameter(prefix + "scatter_color", Vector3(scatter_color.r, scatter_color.g, scatter_color.b))
 	mat.set_shader_parameter(prefix + "sediment_color", Vector3(sediment_color.r, sediment_color.g, sediment_color.b))

@@ -2858,6 +2858,8 @@ func _refresh_shaders() -> void:
 static func _shader_fallback(variant: int) -> String:
 	if variant == WaterStyle.Variant.FLOW_TEXTURES:
 		return "res://addons/flowing_water/render/water_flowtex_full.gdshader"
+	if variant == WaterStyle.Variant.SIERRA:
+		return "res://addons/flowing_water/render/water_sierra_full.gdshader"
 	return "res://addons/flowing_water/render/water_stylized.gdshader" \
 		if variant == WaterStyle.Variant.STYLIZED \
 		else "res://addons/flowing_water/render/water_full.gdshader"
@@ -2930,7 +2932,8 @@ var _travel_of: Array = []
 
 
 func _bind_travel() -> void:
-	if WaterStyle.or_default(style).shader_variant != WaterStyle.Variant.FLOW_TEXTURES:
+	var v := WaterStyle.or_default(style).shader_variant
+	if v != WaterStyle.Variant.FLOW_TEXTURES and v != WaterStyle.Variant.SIERRA:
 		return
 	if _travel_tex == null or _travel_of != baked_segments:
 		var table := _travel_table()
@@ -3486,7 +3489,40 @@ func drawn_height(world_pos: Vector3, t: float) -> float:
 	if mgr != null:
 		h0 = mgr.sample_noise(Vector2(across * 0.22, s * 0.16 - t * 0.02), 2) - 0.5
 	var lift := (off * (1.0 - fall) + h0 * 2.0 * amp + 0.02 * foam) * shore
+	if style != null and style.shader_variant == WaterStyle.Variant.SIERRA:
+		var energy := shore * smoothstep(0.17, 0.65, foam) * smoothstep(0.48, 3.1, speed) * (1.0 - fall) * style.sierra_roller_strength
+		if energy > 0.001:
+			lift += _sierra_packet_height(Vector2(across, s), t) * energy
 	return base + lift
+
+
+## CPU mirror of sierra_train() in water_sierra_inc.gdshaderinc for buoyancy & waterline.
+static func _sierra_packet_height(st: Vector2, t: float) -> float:
+	const LIFE := 3.28
+	const COUNT := 6
+	const PERIOD := LIFE / float(COUNT)
+	var base := floori(t / PERIOD)
+	var h := 0.0
+	for i in COUNT:
+		var id := base - i
+		var age := t - float(id) * PERIOD
+		var env := sin(PI * age / LIFE)
+		env *= env
+		var seed_i := int(((id * 0x4f1bbcdc) ^ -1204921) & 0x7FFFFFFF)
+		var r1 := fmod(absf(sin(float(seed_i) * 0.00137 + 1.17)) * 43758.5453, 1.0)
+		var r2 := fmod(absf(sin(float(seed_i) * 0.00291 + 4.31)) * 24634.6345, 1.0)
+		var r3 := fmod(absf(sin(float(seed_i) * 0.00419 + 9.07)) * 19571.1371, 1.0)
+		var r4 := fmod(absf(sin(float(seed_i) * 0.00571 + 2.71)) * 31337.9123, 1.0)
+		var sgn := 1.0 if (id & 1) != 0 else -1.0
+		var kx := sgn * (0.38 + 1.05 * r1)
+		var kz := 1.38 + 1.92 * r2
+		var freq := 1.03 + 1.12 * kz + 1.88 * r3
+		var phase := r4 * TAU - age * freq
+		var amp := (0.045 + 0.032 * r1) * sqrt(2.15 / kz) * env
+		var q := st.x * kx + st.y * kz
+		var sn := sin(q + phase)
+		h += amp * (sn + 0.109 * (2.0 * sn * sn - 1.0))
+	return h
 
 
 ## Surface height of the river beside a position on its bank (within
