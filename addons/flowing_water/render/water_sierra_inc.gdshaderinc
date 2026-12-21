@@ -417,10 +417,11 @@ void sierra_two_segment_optics(
 	vec3 bed_boost = poly / max(vec3(0.2), poly - 0.47459 * shallow_w * min(scene_refr, vec3(0.81)));
 	vec3 refr_lit = scene_refr * bed_boost;
 
-	// Diffuse skylight scattered upward inside deeper clear water only (lit via ALBEDO)
+	// Diffuse skylight scattered upward inside deeper water only (lit via ALBEDO).
+	// Uses the style's own scatter_col so peat/muddy water stays true to its hue.
 	float aperture = 0.22 + 0.78 * smoothstep(0.08, 0.58, dot(V, N));
 	float deep_w = smoothstep(0.55, 2.4, path);
-	vec3 sky_return = mix(scatter_col * 0.5, vec3(0.002, 0.011, 0.014), 0.35) * aperture * sky_scatter_scale;
+	vec3 sky_return = scatter_col * 0.55 * aperture * sky_scatter_scale;
 	vec3 path_col = exp(-absorption * absorb_scale * 0.4);
 	vec3 source = mix(scatter_col, sed_col, 1.0 - t_sed);
 	source = mix(source, path_col * 0.58, bubbles * 0.65);
@@ -430,8 +431,8 @@ void sierra_two_segment_optics(
 }
 
 // Submerged aerated bubble cloud rendered as lit albedo UNDER Fresnel reflection
-// (sierra-water/src/water.js aerated()). Triggers only on genuinely aerated water
-// so calm ponds & clear shallows stay crystal clear.
+// (sierra-water/src/water.js aerated()). Tinted by the water's own path_col,
+// water_hue, and suspended sediment so peat/muddy/storm water stays natural.
 vec4 sierra_aerated_subsurface(
 	float aer,
 	float plunge,
@@ -439,7 +440,11 @@ vec4 sierra_aerated_subsurface(
 	vec3 N,
 	vec3 sun_dir,
 	float pockets,
-	float scale
+	float scale,
+	vec3 path_col,
+	vec3 water_hue,
+	vec3 sed_col,
+	float t_sed
 ) {
 	float depth = clamp(path, 0.0, 0.38);
 	float body = clamp(max(aer, plunge * 0.95) + 0.18 * pockets, 0.0, 1.0);
@@ -450,13 +455,15 @@ vec4 sierra_aerated_subsurface(
 		return vec4(0.0);
 	}
 	float face = clamp(0.58 + 0.65 * max(0.0, dot(N, sun_dir)), 0.35, 1.25);
-	vec3 mint = vec3(0.048, 0.155, 0.138);
-	vec3 pearl = vec3(0.30, 0.46, 0.44);
-	vec3 bounce = mix(mint, pearl, smoothstep(0.42, 0.92, body)) * face;
+	vec3 base_tint = mix(path_col * 0.42, sed_col * 0.68, 1.0 - t_sed);
+	vec3 bright_tint = mix(vec3(0.42), water_hue * 0.48, 0.45);
+	bright_tint = mix(bright_tint, sed_col * 1.05 + vec3(0.10), (1.0 - t_sed) * 0.75);
+	vec3 bounce = mix(base_tint, bright_tint, smoothstep(0.42, 0.92, body)) * face;
 	return vec4(bounce, alpha);
 }
 
-// Emerald/teal forward scattering through thin backlit breaking wave crests.
+// Forward scattering through thin backlit breaking wave crests, tinted by the
+// water's own hue and suppressed in opaque turbid/muddy floods.
 vec3 sierra_crest_light_through(
 	vec3 N,
 	vec3 V,
@@ -464,12 +471,14 @@ vec3 sierra_crest_light_through(
 	float roll,
 	float mask,
 	float fresnel,
-	float scale
+	float scale,
+	vec3 water_hue,
+	float t_sed
 ) {
 	float thin = smoothstep(0.025, 0.14, roll) * smoothstep(0.15, 0.68, mask)
 		* (0.35 + 0.65 * smoothstep(0.05, 0.48, dot(N, sun_dir)));
 	float through = smoothstep(0.02, 0.92, dot(-V, sun_dir));
-	return vec3(0.035, 0.255, 0.205) * thin * through * (1.0 - fresnel) * scale;
+	return vec3(0.24) * water_hue * (t_sed * t_sed) * thin * through * (1.0 - fresnel) * scale;
 }
 
 // Anisotropic GGX solar disk + wind-aligned micro-facet glitter flashes +
@@ -589,7 +598,7 @@ vec3 sierra_close_foam_stack(
 	vec2 uv_p = world_xz * 0.85 + offset_uv;
 	float pores = textureLod(flow_streaks_tex, uv_p * 1.9, 0.0).r;
 	float dry_cap = smoothstep(0.32, 0.72, pores + 0.22 * (streaks.g - 0.5));
-	vec3 wet_col = foam_col * vec3(0.78, 0.86, 0.86);
+	vec3 wet_col = foam_col * 0.82;
 	vec3 dry_col = foam_col * 1.12;
 	vec3 stacked = mix(wet_col, dry_col, dry_cap);
 	return mix(foam_col, stacked, close_w);

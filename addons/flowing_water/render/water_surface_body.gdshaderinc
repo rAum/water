@@ -1397,7 +1397,8 @@ void fragment() {
 		if (!from_below && v_fall_t < 0.001) {
 			float s_pockets = (d1.b - 0.5) * 1.6;
 			vec4 s_aer = sierra_aerated_subsurface(aer, v_plunge, thickness,
-				n_world, s_sun_l, s_pockets, s_sierra_scatter);
+				n_world, s_sun_l, s_pockets, s_sierra_scatter,
+				path_col, water_hue, s_sediment, t_sed);
 			albedo = mix(albedo, s_aer.rgb, s_aer.a);
 			emission *= (1.0 - s_aer.a * 0.82);
 			// Dark meniscus contact shade along shallow edges and around boulders (emission only)
@@ -1472,9 +1473,10 @@ void fragment() {
 		emission *= 1.0 - foam_a;
 #ifdef SIERRA
 		if (!from_below && v_fall_t < 0.001) {
-			// Backlit emerald/teal translucency through thin breaking wave crests
+			// Backlit translucency through thin breaking wave crests (tinted by water_hue)
 			vec3 s_sun_c = normalize(flowing_water_sun_dir);
-			emission += sierra_crest_light_through(n_world, view_dir, s_sun_c, v_sierra.x, mask, fresnel, s_sierra_scatter) * (1.0 - foam_a);
+			emission += sierra_crest_light_through(n_world, view_dir, s_sun_c, v_sierra.x, mask, fresnel,
+				s_sierra_scatter, water_hue, t_sed) * (1.0 - foam_a);
 			// Anisotropic GGX solar disk, wind micro-facet glitter & warm low-sun arc
 			vec2 s_long_sl = vec2(0.0);
 			if (lake) {
