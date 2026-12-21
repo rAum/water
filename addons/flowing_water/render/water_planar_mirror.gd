@@ -32,12 +32,42 @@ var _tag_accum := 0.0
 var _plane_accum := 0.0
 var _last_plane_cam := Vector3.INF
 var _cached_plane := {"valid": false, "y": 0.0}
+var _cfg_bodies: Array[Node3D] = []
+var _cfg_junctions: Array[Node3D] = []
+var _cfg_quality := 0
+var _cfg_camera_under := false
+var _cfg_ready := false
+var _cached_body: Node3D
+var _body_scan_accum := 0.0
+var _last_scan_cam := Vector3.INF
 
 static var _fallback_tex: ImageTexture
 
 
 func _ready() -> void:
+	# Run strictly after FlyCamera / gameplay camera scripts to eliminate 1-frame mirror lag.
+	process_priority = 4096
 	_publish_inactive()
+
+
+func configure(
+	bodies: Array[Node3D],
+	junctions: Array[Node3D],
+	quality: int,
+	camera_under: bool
+) -> void:
+	_cfg_bodies = bodies
+	_cfg_junctions = junctions
+	_cfg_quality = quality
+	_cfg_camera_under = camera_under
+	_cfg_ready = true
+
+
+func _process(_delta: float) -> void:
+	if not _cfg_ready or Engine.is_editor_hint():
+		return
+	var main_cam := get_viewport().get_camera_3d() if get_viewport() != null else null
+	update_mirror(main_cam, _cfg_bodies, _cfg_junctions, _cfg_quality, _cfg_camera_under)
 
 
 func _ensure_viewport() -> void:
@@ -51,6 +81,7 @@ func _ensure_viewport() -> void:
 	_vp.msaa_3d = Viewport.MSAA_DISABLED
 	_vp.screen_space_aa = Viewport.SCREEN_SPACE_AA_DISABLED
 	_vp.positional_shadow_atlas_size = 0
+	_vp.mesh_lod_threshold = 4.0
 	_vp.render_target_update_mode = SubViewport.UPDATE_DISABLED
 	_vp.size = Vector2i(480, 270)
 	add_child(_vp)
@@ -76,17 +107,23 @@ func update_mirror(
 		return
 
 	var dt := get_process_delta_time()
-	_plane_accum += dt
-	var cam_moved := main_cam.global_position.distance_squared_to(_last_plane_cam) > 16.0
-	var plane_info: Dictionary
-	if not _active or cam_moved or _plane_accum >= RIVER_PLANE_INTERVAL:
-		_plane_accum = 0.0
-		_last_plane_cam = main_cam.global_position
-		_cached_plane = _pick_reflection_plane(main_cam, bodies)
-	plane_info = _cached_plane
-	if not bool(plane_info["valid"]):
+	_body_scan_accum += dt
+	var need_scan := _cached_body == null or not is_instance_valid(_cached_body) \
+		or not _cached_body.is_visible_in_tree() or _body_scan_accum >= 0.25 \
+		or main_cam.global_position.distance_squared_to(_last_scan_cam) > 900.0
+	if need_scan:
+		_body_scan_accum = 0.0
+		_last_scan_cam = main_cam.global_position
+		_cached_body = _pick_reflection_body(main_cam, bodies)
+	if _cached_body == null:
 		deactivate()
 		return
+	var plane_info := _eval_plane_y(main_cam, _cached_body)
+	if not bool(plane_info["valid"]):
+		_cached_body = null
+		deactivate()
+		return
+	_cached_plane = plane_info
 
 	var plane_y: float = float(plane_info["y"])
 	if main_cam.global_position.y <= plane_y + 0.08:
@@ -106,15 +143,18 @@ func update_mirror(
 		_last_registry_count = reg_count
 		_tag_water_meshes(bodies, junctions)
 
-	# Match main viewport aspect capped at 480 px wide for crisp, fast reflections
+	# Scale mirror viewport resolution cleanly by quality for crisp Retina/fullscreen reflections
 	var main_vp := main_cam.get_viewport()
 	var win_sz := Vector2i(1280, 720)
 	if main_vp != null:
 		var r := main_vp.get_visible_rect().size
 		if r.x > 8.0 and r.y > 8.0:
 			win_sz = Vector2i(int(r.x), int(r.y))
-	var mw := clampi(win_sz.x / 2, MIN_WIDTH, MAX_WIDTH)
-	var mh := maxi(160, int(round(float(mw) * float(win_sz.y) / maxf(float(win_sz.x), 1.0))))
+	var scale_f := 0.45 if quality >= 3 else 0.35
+	var max_w := 600 if quality >= 3 else 448
+	var min_w := 320 if quality >= 3 else MIN_WIDTH
+	var mw := clampi(int(round(float(win_sz.x) * scale_f)), min_w, max_w)
+	var mh := maxi(180, int(round(float(mw) * float(win_sz.y) / maxf(float(win_sz.x), 1.0))))
 	if _vp.size != Vector2i(mw, mh):
 		_vp.size = Vector2i(mw, mh)
 
@@ -128,7 +168,7 @@ func update_mirror(
 
 	_cam.fov = main_cam.fov
 	_cam.near = main_cam.near
-	_cam.far = minf(main_cam.far, 1100.0)
+	_cam.far = minf(main_cam.far, 900.0)
 	_cam.keep_aspect = main_cam.keep_aspect
 	_cam.projection = main_cam.projection
 	if _cam.projection == Camera3D.PROJECTION_ORTHOGONAL:
@@ -161,6 +201,7 @@ func update_mirror(
 func deactivate() -> void:
 	if _vp != null:
 		_vp.render_target_update_mode = SubViewport.UPDATE_DISABLED
+	_cached_body = null
 	if _active or not _water_meshes.is_empty():
 		_restore_water_meshes()
 		_active = false
@@ -208,7 +249,7 @@ func _restore_water_meshes() -> void:
 	_last_registry_count = -1
 
 
-func _pick_reflection_plane(main_cam: Camera3D, bodies: Array[Node3D]) -> Dictionary:
+func _pick_reflection_body(main_cam: Camera3D, bodies: Array[Node3D]) -> Node3D:
 	var cam_pos := main_cam.global_position
 	var cam_fwd := -main_cam.global_basis.z
 	var cam_fwd_xz := Vector3(cam_fwd.x, 0.0, cam_fwd.z)
@@ -219,9 +260,8 @@ func _pick_reflection_plane(main_cam: Camera3D, bodies: Array[Node3D]) -> Dictio
 	var look_ahead := clampf(absf(cam_pos.y) * 1.5 + 12.0, 10.0, 90.0)
 	var look_pt := cam_pos + cam_fwd_xz * look_ahead
 
-	var best_pond_y := 0.0
+	var best_pond: Node3D
 	var best_pond_d2 := MAX_POND_DIST * MAX_POND_DIST
-	var found_pond := false
 
 	for b in bodies:
 		if not is_instance_valid(b) or not b.is_visible_in_tree():
@@ -234,16 +274,14 @@ func _pick_reflection_plane(main_cam: Camera3D, bodies: Array[Node3D]) -> Dictio
 		var d2 := b.global_position.distance_squared_to(cam_pos)
 		if d2 < best_pond_d2:
 			best_pond_d2 = d2
-			best_pond_y = b.global_position.y
-			found_pond = true
+			best_pond = b
 
-	if found_pond:
-		return {"valid": true, "y": best_pond_y}
+	if best_pond != null:
+		return best_pond
 
-	# Otherwise check gentle meandering NEXTGEN rivers near the camera's view point
-	var best_river_y := 0.0
+	# Otherwise pick nearest gentle meandering NEXTGEN river near the camera's view point
+	var best_river: Node3D
 	var best_river_d2 := MAX_RIVER_DIST * MAX_RIVER_DIST
-	var found_river := false
 
 	for b in bodies:
 		if not is_instance_valid(b) or not b.is_visible_in_tree():
@@ -266,24 +304,55 @@ func _pick_reflection_plane(main_cam: Camera3D, bodies: Array[Node3D]) -> Dictio
 		var d2_look := Vector2(p_look.x - look_pt.x, p_look.z - look_pt.z).length_squared()
 		var d2_cam := Vector2(p_cam.x - cam_pos.x, p_cam.z - cam_pos.z).length_squared()
 		var s := s_look if d2_look <= d2_cam else s_cam
-		var p0: Vector3 = p_look if d2_look <= d2_cam else p_cam
 		var d2 := minf(d2_look, d2_cam)
 		if d2 > best_river_d2:
 			continue
-		# Check local slope over a 6 m span around the focus point
 		var f_a := rv.frame_at(clampf(s - 3.0, 0.0, total_len))
 		var f_b := rv.frame_at(clampf(s + 3.0, 0.0, total_len))
 		var pa: Vector3 = rv.global_transform * (f_a["pos"] as Vector3)
 		var pb: Vector3 = rv.global_transform * (f_b["pos"] as Vector3)
-		var dy := absf(pa.y - pb.y)
-		if dy <= MAX_RIVER_SLOPE:
+		if absf(pa.y - pb.y) <= MAX_RIVER_SLOPE:
 			best_river_d2 = d2
-			best_river_y = p0.y
-			found_river = true
+			best_river = rv
 
-	if found_river:
-		return {"valid": true, "y": best_river_y}
+	return best_river
 
+
+func _eval_plane_y(main_cam: Camera3D, body: Node3D) -> Dictionary:
+	if body == null or not is_instance_valid(body) or not body.is_visible_in_tree():
+		return {"valid": false, "y": 0.0}
+	var st: WaterStyle = body.get("style")
+	if st == null or st.shader_variant != WaterStyle.Variant.NEXTGEN:
+		return {"valid": false, "y": 0.0}
+	var cam_pos := main_cam.global_position
+	if body is WaterPond:
+		if body.global_position.distance_squared_to(cam_pos) > MAX_POND_DIST * MAX_POND_DIST:
+			return {"valid": false, "y": 0.0}
+		return {"valid": true, "y": body.global_position.y}
+	if body is WaterRiver:
+		var rv := body as WaterRiver
+		if rv.curve == null:
+			return {"valid": false, "y": 0.0}
+		var total_len := rv.curve.get_baked_length()
+		if total_len < 1.0:
+			return {"valid": false, "y": 0.0}
+		var s_cam := rv.curve.get_closest_offset(rv.to_local(cam_pos))
+		var f_cam := rv.frame_at(s_cam)
+		var p_cam: Vector3 = rv.global_transform * (f_cam["pos"] as Vector3)
+		var d2_xz := Vector2(p_cam.x - cam_pos.x, p_cam.z - cam_pos.z).length_squared()
+		if d2_xz > MAX_RIVER_DIST * MAX_RIVER_DIST:
+			return {"valid": false, "y": 0.0}
+		var tan_w := (rv.global_transform.basis * (f_cam["dir"] as Vector3)).normalized()
+		var fwd := -main_cam.global_basis.z
+		var s_focus := clampf(s_cam + clampf(fwd.dot(tan_w) * 28.0, -8.0, 42.0), 0.0, total_len)
+		var f_a := rv.frame_at(clampf(s_focus - 3.0, 0.0, total_len))
+		var f_b := rv.frame_at(clampf(s_focus + 3.0, 0.0, total_len))
+		var pa: Vector3 = rv.global_transform * (f_a["pos"] as Vector3)
+		var pb: Vector3 = rv.global_transform * (f_b["pos"] as Vector3)
+		if absf(pa.y - pb.y) > MAX_RIVER_SLOPE:
+			return {"valid": false, "y": 0.0}
+		var py: float = (rv.global_transform * (rv.frame_at(s_focus)["pos"] as Vector3)).y
+		return {"valid": true, "y": py}
 	return {"valid": false, "y": 0.0}
 
 

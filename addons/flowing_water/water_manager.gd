@@ -336,8 +336,7 @@ func _process(delta: float) -> void:
 	if not Engine.is_editor_hint():
 		_update_underwater(delta)
 		if _planar_mirror != null:
-			var mcam := get_viewport().get_camera_3d() if get_viewport() != null else null
-			_planar_mirror.update_mirror(mcam, _bodies, _junctions, quality, _camera_under)
+			_planar_mirror.configure(_bodies, _junctions, quality, _camera_under)
 		if _rain != null:
 			_rain.follow(get_viewport().get_camera_3d() if get_viewport() != null else null,
 				_camera_under, get_wind(_player_pos), delta)

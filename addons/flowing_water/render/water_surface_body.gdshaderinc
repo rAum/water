@@ -332,6 +332,19 @@ void vertex() {
 #endif
 	}
 #ifdef NEXTGEN
+	// Gentle 3D spectral breathing on wide calm rivers so they never feel like a rigid slab
+	if (wind_ripple_strength <= 0.001 && speed < 1.8 && depth > 0.35) {
+		float r_sw = 0.42 * smoothstep(1.8, 0.25, speed) * smoothstep(0.35, 3.0, depth)
+			* shore * dist_fade * (1.0 - fall) * (1.0 - COLOR.g);
+		if (r_sw > 0.005) {
+			vec2 r_orb, r_ls;
+			lift += nextgen_spectral_swell(wp.xz, r_sw, r_orb, r_ls);
+			nextgen_orbit_xz += r_orb * 0.65;
+			v_wave_slope += vec2(dot(vec3(r_ls.x, 0.0, r_ls.y), v_side), dot(vec3(r_ls.x, 0.0, r_ls.y), v_tan));
+		}
+	}
+#endif
+#ifdef NEXTGEN
 	// 6 staggered finite-duration rolling wave packets & subtle orbital lift in deeper rapids
 	float s_energy = shore * dist_fade * (1.0 - fall) * smoothstep(0.17, 0.65, fl.b)
 		* smoothstep(0.48, 3.1, speed) * s_roller * (1.0 - COLOR.g) * smoothstep(0.14, 0.45, depth);
@@ -539,8 +552,26 @@ void fragment() {
 	// keeping to straight lanes; the same read is the drifting cloud (d1.b)
 	vec4 cloud = textureLod(noise_tex, ride * vec2(0.09, 0.05) - vec2(0.0, fract(TIME * max(travel_speed, 0.06) * 0.05)), 1.0);
 	vec2 wander = vec2((cloud.b - 0.5) * 1.1, 0.0);
+#ifdef NEXTGEN
+	float s_flow_w = lake ? 1.0 : smoothstep(0.14, 0.65, speed + mask * 2.0);
+	vec2 chop = vec2(0.0);
+	vec2 swell = vec2(0.0);
+	if (s_flow_w > 0.01) {
+#ifdef FLOW_TEXTURES_FAR
+		if (lake || speed >= 1.8 || mask >= 0.05) {
+			chop = ride_sample(flow_waves_tex, ride, vel, flowtex_chop_tile, flowtex_chop_speed, 0.9 * per, 0.05, jit, TIME).rg - 0.5;
+		}
+#else
+		chop = ride_sample(flow_waves_tex, ride, vel, flowtex_chop_tile, flowtex_chop_speed, 0.9 * per, 0.05, jit, TIME).rg - 0.5;
+#endif
+		swell = ride_sample(flow_waves_tex, ride + wander * 0.7, vel, flowtex_swell_tile, flowtex_swell_speed, 1.3 * per, 0.16, jit + 0.37, TIME).ba - 0.5;
+		chop *= s_flow_w;
+		swell *= s_flow_w;
+	}
+#else
 	vec2 chop = ride_sample(flow_waves_tex, ride, vel, flowtex_chop_tile, flowtex_chop_speed, 0.9 * per, 0.05, jit, TIME).rg - 0.5;
 	vec2 swell = ride_sample(flow_waves_tex, ride + wander * 0.7, vel, flowtex_swell_tile, flowtex_swell_speed, 1.3 * per, 0.16, jit + 0.37, TIME).ba - 0.5;
+#endif
 	// slopes are per ride metre: a stretched wave is a flatter one
 	vec2 unsqueeze = vec2(1.0, clamp(squeeze, 0.5, 1.6));
 	chop *= unsqueeze;
@@ -548,7 +579,15 @@ void fragment() {
 	// the faster the water the more the long waves take over from the chop
 	float swift = clamp(speed / 3.0, 0.0, 1.0);
 	vec2 detail_slope = chop * mix(0.75, 0.6, swift) + swell * mix(0.35, 1.0, swift);
+#ifdef NEXTGEN
+	bool s_need_streaks = (mask > 0.005 || lake || fall > 0.005 || v_fall_t > 0.001
+		|| baked_depth < 0.70 || fade_out_len_m > 0.001 || cam_d < 24.0 || speed > 1.6);
+	vec4 streaks = s_need_streaks
+		? ride_sample(flow_streaks_tex, ride + wander, vel, flowtex_foam_tile, 1.0, 1.1 * per, 0.12, jit + 0.11, TIME)
+		: vec4(0.5);
+#else
 	vec4 streaks = ride_sample(flow_streaks_tex, ride + wander, vel, flowtex_foam_tile, 1.0, 1.1 * per, 0.12, jit + 0.11, TIME);
+#endif
 	float fine = streaks.g;
 #if FLOW_TEXTURES >= 3
 	// up close: the same map again, smaller and turned over
@@ -774,14 +813,15 @@ void fragment() {
 	}
 #ifdef NEXTGEN
 	// Gentle lapping waterline fringe along wide calm riverbanks
-	if (!lake && speed < 1.35 && baked_depth < 0.28 && s_shore_foam > 0.01) {
-		float r_lap_ph = textureLod(noise_tex, v_world.xz * 0.11 + TIME * wind_dir * 0.012, 0.0).b;
-		float r_lap = 0.5 + 0.5 * sin(TIME * 1.15 + r_lap_ph * 13.0);
-		float r_reach = mix(0.06, 0.22, r_lap * r_lap);
-		float r_fringe = (1.0 - smoothstep(r_reach * 0.28, r_reach, baked_depth)) * mix(0.55, 1.0, r_lap);
-		float r_shore_cv = r_fringe * s_shore_foam * 0.65 * smoothstep(1.35, 0.25, speed) * (1.0 - fall);
+	if (!lake && speed < 1.45 && baked_depth < 0.55 && s_shore_foam > 0.01) {
+		float r_lap_ph = textureLod(noise_tex, v_world.xz * 0.10 + TIME * wind_dir * 0.015, 0.0).b;
+		float r_lap = 0.5 + 0.5 * sin(TIME * 1.25 + r_lap_ph * 13.0);
+		float r_reach = mix(0.10, 0.40, r_lap * r_lap);
+		float r_fringe = (1.0 - smoothstep(r_reach * 0.25, r_reach, baked_depth)) * mix(0.55, 1.0, r_lap);
+		float r_trail = (1.0 - smoothstep(0.04, 0.09, abs(baked_depth - r_reach * 1.42))) * 0.48 * (1.0 - r_lap);
+		float r_shore_cv = max(r_fringe, r_trail) * s_shore_foam * 0.72 * smoothstep(1.45, 0.20, speed) * (1.0 - fall);
 		float r_lace = clamp((pattern - 0.5) * 2.2 + 0.5, 0.0, 1.0);
-		float r_shore_f = FOAM_COVER(r_lace, r_shore_cv) * step(0.001, r_shore_cv) * smoothstep(0.006, 0.035, baked_depth);
+		float r_shore_f = FOAM_COVER(r_lace, r_shore_cv) * step(0.001, r_shore_cv) * smoothstep(0.012, 0.055, baked_depth);
 		foam = max(foam, r_shore_f);
 		cover = max(cover, r_shore_cv * 0.72);
 	}
@@ -834,6 +874,9 @@ void fragment() {
 #ifdef FLOW_TEXTURES
 	vec2 wind_sl = vec2(0.0);    // the long wind waves alone: they bend the mirror image
 #endif
+#ifdef NEXTGEN
+	float s_wind_rough = 0.0;
+#endif
 	// --- wind on still water: wave trains plus short ripples riding on them
 	if (lake && still > 0.01) {
 		float wind = min(wind_ripple_strength / 0.4, 2.5);
@@ -873,15 +916,26 @@ void fragment() {
 		float macro_gust = mix(0.28, 1.45, smoothstep(0.28, 0.72,
 			textureLod(noise_tex, v_world.xz * 0.009 - TIME * wind_dir * 0.015, 1.0).b));
 		float swell_fetch = smoothstep(1.2, 10.0, baked_depth);
-		float dist_n = 1.0 - 0.50 * smoothstep(80.0, 500.0, cam_d);
+		float dist_n = 1.0 - 0.30 * smoothstep(120.0, 700.0, cam_d);
 		vec2 sp0 = (texture(flowing_water_wind_map, v_world.xz / 24.0).rg - 0.5) * swell_fetch * 0.42;
+		float sp_macro_far = swell_fetch * smoothstep(25.0, 140.0, cam_d);
+		vec2 sp_macro = vec2(0.0);
+		if (sp_macro_far > 0.01) {
+			mat2 sp_r23 = mat2(vec2(0.9205, 0.3907), vec2(-0.3907, 0.9205));
+			sp_macro = transpose(sp_r23) * (texture(flowing_water_wind_map, (sp_r23 * v_world.xz) / 54.0 + vec2(0.37, 0.19)).rg - 0.5)
+				* sp_macro_far * 0.65;
+		}
 		vec2 sp1 = texture(flowing_water_wind_map, v_world.xz / 4.2).ba - 0.5;
 		mat2 sp_r37 = mat2(vec2(0.799, 0.602), vec2(-0.602, 0.799));
 		vec2 sp1b = transpose(sp_r37) * (texture(flowing_water_wind_map, (sp_r37 * v_world.xz) / 7.3 + vec2(0.17, 0.61)).ba - 0.5);
-		mat2 sp_r52 = mat2(vec2(0.616, 0.788), vec2(-0.788, 0.616));
 		float cap_w = 1.0 - smoothstep(14.0, 38.0, cam_d);
-		vec2 sp2 = transpose(sp_r52) * (texture(flowing_water_wind_map, (sp_r52 * v_world.xz) / 1.15 + vec2(0.27, 0.43)).ba - 0.5) * cap_w;
-		g += (sp0 + (sp1 * 0.36 + sp1b * 0.28 + sp2 * 0.30) * dist_n) * mix(0.65, 1.35, gust) * macro_gust;
+		vec2 sp2 = vec2(0.0);
+		if (cap_w > 0.01) {
+			mat2 sp_r52 = mat2(vec2(0.616, 0.788), vec2(-0.788, 0.616));
+			sp2 = transpose(sp_r52) * (texture(flowing_water_wind_map, (sp_r52 * v_world.xz) / 1.15 + vec2(0.27, 0.43)).ba - 0.5) * cap_w;
+		}
+		g += (sp0 + sp_macro + (sp1 * 0.36 + sp1b * 0.28 + sp2 * 0.30) * dist_n) * mix(0.65, 1.35, gust) * macro_gust;
+		s_wind_rough = clamp(macro_gust * gust * still * wind * 0.65, 0.0, 1.5);
 #endif
 #else
 		vec2 w1 = texture(noise_tex, v_world.xz * 0.85 - TIME * wind_dir * 0.3).rg - 0.5;
@@ -901,22 +955,39 @@ void fragment() {
 	if (!lake && speed < 2.2) {
 		float r_wind = smoothstep(2.2, 0.25, speed) * (1.0 - mask) * (1.0 - fall) * smoothstep(0.10, 0.45, baked_depth);
 		if (r_wind > 0.01) {
-			float r_macro = mix(0.28, 1.45, smoothstep(0.28, 0.72,
+			float r_macro = mix(0.20, 1.55, smoothstep(0.28, 0.72,
 				textureLod(noise_tex, v_world.xz * 0.009 - TIME * wind_dir * 0.015, 1.0).b));
 			float r_gust = textureLod(noise_tex, v_world.xz * 0.025 - TIME * wind_dir * 0.032, 0.0).b;
 			r_gust = mix(0.35, 1.35, smoothstep(0.30, 0.70, r_gust));
 			float r_fetch = smoothstep(1.2, 10.0, baked_depth);
-			float r_dist_n = 1.0 - 0.50 * smoothstep(80.0, 500.0, cam_d);
+			float r_dist_n = 1.0 - 0.30 * smoothstep(120.0, 700.0, cam_d);
 			vec2 rsp0 = (texture(flowing_water_wind_map, v_world.xz / 24.0).rg - 0.5) * r_fetch * 0.45;
+			float r_macro_far = r_fetch * smoothstep(25.0, 140.0, cam_d);
+			vec2 rsp_macro = vec2(0.0);
+			if (r_macro_far > 0.01) {
+				mat2 rsp_r23 = mat2(vec2(0.9205, 0.3907), vec2(-0.3907, 0.9205));
+				rsp_macro = transpose(rsp_r23) * (texture(flowing_water_wind_map, (rsp_r23 * v_world.xz) / 54.0 + vec2(0.41, 0.23)).rg - 0.5)
+					* r_macro_far * 0.85;
+			}
 			vec2 rsp1 = texture(flowing_water_wind_map, v_world.xz / 4.2).ba - 0.5;
+#ifdef FLOW_TEXTURES_FAR
+			vec2 rsp1b = vec2(0.0);
+#else
 			mat2 rsp_r37 = mat2(vec2(0.799, 0.602), vec2(-0.602, 0.799));
 			vec2 rsp1b = transpose(rsp_r37) * (texture(flowing_water_wind_map, (rsp_r37 * v_world.xz) / 7.3 + vec2(0.17, 0.61)).ba - 0.5);
-			mat2 rsp_r52 = mat2(vec2(0.616, 0.788), vec2(-0.788, 0.616));
+#endif
 			float rcap_w = 1.0 - smoothstep(14.0, 38.0, cam_d);
-			vec2 rsp2 = transpose(rsp_r52) * (texture(flowing_water_wind_map, (rsp_r52 * v_world.xz) / 1.15 + vec2(0.19, 0.53)).ba - 0.5) * rcap_w;
-			vec2 rg = (rsp0 + (rsp1 * 0.44 + rsp1b * 0.34 + rsp2 * 0.32) * r_dist_n) * r_gust * r_macro * s_ww_detail * r_wind * 0.72;
+			vec2 rsp2 = vec2(0.0);
+			if (rcap_w > 0.01) {
+				mat2 rsp_r52 = mat2(vec2(0.616, 0.788), vec2(-0.788, 0.616));
+				rsp2 = transpose(rsp_r52) * (texture(flowing_water_wind_map, (rsp_r52 * v_world.xz) / 1.15 + vec2(0.19, 0.53)).ba - 0.5) * rcap_w;
+			}
+			vec2 rg = (rsp0 + rsp_macro + (rsp1 * 0.44 + rsp1b * 0.34 + rsp2 * 0.32) * r_dist_n) * r_gust * r_macro * s_ww_detail * r_wind * 0.92;
 			vec3 rgw = vec3(rg.x, 0.0, rg.y);
-			sl += vec2(dot(rgw, v_side), dot(rgw, v_tan));
+			vec2 rg_s = vec2(dot(rgw, v_side), dot(rgw, v_tan));
+			sl += rg_s;
+			wind_sl += rg_s * 1.15;
+			s_wind_rough = max(s_wind_rough, clamp(r_macro * r_gust * r_wind * 0.65, 0.0, 1.5));
 		}
 	}
 #endif
@@ -1094,17 +1165,19 @@ void fragment() {
 	vec2 ruv = SCREEN_UV;
 #if defined(REFRACTION_FULL) || defined(REFRACTION_SIMPLE)
 #if defined(NEXTGEN) && defined(REFRACTION_FULL) && defined(USE_DEPTH_BUFFER)
-	// Shallow-safe 3D Snell-refracted bed ray using a calmer normal so pebbles stay crisp
-	vec2 sl_refr = v_wave_slope + detail_slope * rough_amp * 0.45 + rip.yz * 1.4;
-	vec3 n_refr = normalize(v_norm0 - v_side * sl_refr.x - v_tan * sl_refr.y);
-	if (from_below) {
-		n_refr = -n_refr;
+	// Shallow-safe 3D Snell-refracted bed ray; skip on abyssal/far water where bed is invisible
+	if (baked_depth < 14.0 && dist < 95.0) {
+		vec2 sl_refr = v_wave_slope + detail_slope * rough_amp * 0.45 + rip.yz * 1.4;
+		vec3 n_refr = normalize(v_norm0 - v_side * sl_refr.x - v_tan * sl_refr.y);
+		if (from_below) {
+			n_refr = -n_refr;
+		}
+		vec3 s_view_n = normalize((VIEW_MATRIX * vec4(n_refr, 0.0)).xyz);
+		vec3 s_view_ray = refract(normalize(VERTEX), s_view_n, 0.7502);
+		vec4 s_bed_hit = nextgen_bed_ray(SCREEN_UV, VERTEX, s_view_ray, frag_depth_lin, baked_depth, s_refraction, PROJECTION_MATRIX, INV_PROJECTION_MATRIX, depth_tex);
+		ruv = s_bed_hit.xy;
+		thickness = min(thickness, max(s_bed_hit.z, baked_depth * 0.25));
 	}
-	vec3 s_view_n = normalize((VIEW_MATRIX * vec4(n_refr, 0.0)).xyz);
-	vec3 s_view_ray = refract(normalize(VERTEX), s_view_n, 0.7502);
-	vec4 s_bed_hit = nextgen_bed_ray(SCREEN_UV, VERTEX, s_view_ray, frag_depth_lin, baked_depth, s_refraction, PROJECTION_MATRIX, INV_PROJECTION_MATRIX, depth_tex);
-	ruv = s_bed_hit.xy;
-	thickness = min(thickness, max(s_bed_hit.z, baked_depth * 0.25));
 #else
 	// The bed seen through a tilted surface shifts by about the water
 	// thickness times the slope (times 1 - 1/n); on screen that is metres
@@ -1131,12 +1204,16 @@ void fragment() {
 #endif
 	// turbid water blurs what is behind it: read a lower mip
 	float blur_lod = clamp((1.0 - t_sed) * 5.0 + thickness * (1.0 - s_clarity) * 2.0 + aer * 2.5, 0.0, 5.0);
-	vec3 scene_refr = SCREEN_TO_LINEAR(textureLod(screen_tex, ruv, blur_lod).rgb);
 #ifdef NEXTGEN
-	// Blend smoothly into the exact far-LOD deep-water colour before ~140 m switch
+	// Blend smoothly into the exact far-LOD deep-water colour before ~140 m switch (skip screen fetch past 125 m)
 	float s_far_abyss = mix(1.0, 0.16, smoothstep(2.0, 22.0, baked_depth) * t_sed);
 	vec3 s_far_bed = mix(s_scatter * s_far_abyss, s_sediment * mix(1.0, 0.45, smoothstep(4.0, 25.0, baked_depth)), 1.0 - t_sed);
-	scene_refr = mix(scene_refr, s_far_bed, smoothstep(65.0, 125.0, dist));
+	float s_far_mix = smoothstep(65.0, 125.0, dist);
+	vec3 scene_refr = s_far_mix >= 0.999
+		? s_far_bed
+		: mix(SCREEN_TO_LINEAR(textureLod(screen_tex, ruv, blur_lod).rgb), s_far_bed, s_far_mix);
+#else
+	vec3 scene_refr = SCREEN_TO_LINEAR(textureLod(screen_tex, ruv, blur_lod).rgb);
 #endif
 #else
 #ifdef NEXTGEN
@@ -1536,6 +1613,12 @@ void fragment() {
 		albedo = mix(albedo, foam_col, foam_a);
 		emission *= 1.0 - foam_a;
 		float rough = clamp(s_roughness + speed * 0.015, 0.0, 1.0);
+#ifdef NEXTGEN
+		// Cat's-paws micro-roughness up close + sub-pixel wave variance at distance (kills plastic aerial look)
+		float s_dist_rough = smoothstep(45.0, 420.0, cam_d) * 0.22 * mix(0.28, 1.55, s_wind_rough);
+		float s_gust_rough = 0.032 * smoothstep(0.45, 1.25, s_wind_rough);
+		rough = clamp(rough + s_gust_rough + s_dist_rough, 0.0, 0.85);
+#endif
 		float spec = s_specular;
 		if (s_sharp > 0.5) {
 			rough = 0.03;
@@ -1638,10 +1721,10 @@ void fragment() {
 					* (1.0 - smoothstep(vec2(0.92), vec2(1.0), SCREEN_UV));
 				vec3 n_mir_w = normalize(v_norm0 - v_side * sl_m.x - v_tan * sl_m.y);
 				vec3 dn_v = (VIEW_MATRIX * vec4(n_mir_w - v_norm0, 0.0)).xyz;
-				float shore_damp = smoothstep(0.04, 0.55, baked_depth);
-				float dist_damp = mix(1.0, 0.35, smoothstep(8.0, 80.0, dist));
-				vec2 m_dist = vec2(dn_v.x * 0.026, dn_v.y * 0.058) * shore_damp * dist_damp * edge_d;
-				m_dist = clamp(m_dist, vec2(-0.035, -0.065), vec2(0.035, 0.065));
+				float shore_damp = smoothstep(0.06, 0.70, baked_depth);
+				float dist_damp = mix(1.0, 0.45, smoothstep(10.0, 110.0, dist));
+				vec2 m_dist = vec2(dn_v.x * 0.032, dn_v.y * 0.048) * shore_damp * dist_damp * edge_d;
+				m_dist = clamp(m_dist, vec2(-0.032, -0.052), vec2(0.032, 0.052));
 				vec2 m_uv = vec2(SCREEN_UV.x, 1.0 - SCREEN_UV.y) + m_dist;
 				refl_rgb = nextgen_sample_mirror(m_uv, rough, dist);
 				refl_hit = plane_match;

@@ -90,7 +90,7 @@ float water_rain_wet(vec3 world_pos, inout vec3 albedo) {
 // Returns true if a fragment lies below the active planar mirror water plane
 // when rendering from the mirrored reflection camera.
 bool water_should_mirror_clip(vec3 world_pos, vec3 cam_pos_world) {
-	if (flowing_water_mirror_plane.w > 0.5 && world_pos.y < flowing_water_mirror_plane.y - 0.02) {
+	if (flowing_water_mirror_plane.w > 0.5 && world_pos.y < flowing_water_mirror_plane.y - 0.08) {
 		vec3 dm = cam_pos_world - flowing_water_mirror_cam_pos;
 		return dot(dm, dm) < 0.0025;
 	}

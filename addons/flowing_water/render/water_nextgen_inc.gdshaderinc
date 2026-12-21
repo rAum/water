@@ -539,7 +539,7 @@ vec3 nextgen_direct_sun_light(
 	float f_hv = 0.0204 + 0.9796 * pow(1.0 - hv, 5.0);
 
 	float variance = (lake ? 0.04 : 0.075) * (n_var_v.x + n_var_v.y);
-	float a = 0.0065 + 0.015 * rough + 0.012 * smoothstep(12.0, 85.0, dist);
+	float a = 0.0055 + 0.017 * rough + 0.010 * smoothstep(15.0, 90.0, dist);
 	float aa = a * a + min(0.004, variance);
 
 	float ratio = 1.0 + (lake ? 0.30 : 0.14) * min(1.0, wind_strength) * (1.0 - rough);
@@ -550,12 +550,12 @@ vec3 nextgen_direct_sun_light(
 	float dn = along2 / ratio + (residual - along2) * ratio + nh * nh * aa;
 	float D = aa / max(1e-5, 3.14159265 * dn * dn);
 	float mask = smoothstep(0.001, 0.09, nl) * smoothstep(0.0, 0.047, nv);
-	float spec_disk = min(2.8, D * f_hv * (lake ? 0.18 : 0.20) / max(0.24, nv)) * mask;
+	float spec_disk = min(2.2, D * f_hv * (lake ? 0.16 : 0.17) / max(0.26, nv)) * mask;
 
-	// Mipmapped capillary micro-facet wind glitter flashes
+	// Mipmapped capillary micro-facet wind glitter flashes (early-out outside sun reflection cone)
 	float flashes = 0.0;
 	float activity = (lake ? 1.0 : 0.60) * min(1.25, max(0.35, wind_strength)) * (1.0 - smoothstep(0.18, 0.62, rough));
-	if (activity > 0.01 && V.y > 0.04 && V.y < 0.80 && glitter_scale > 0.001) {
+	if (nh > 0.76 && activity > 0.01 && V.y > 0.04 && V.y < 0.80 && glitter_scale > 0.001) {
 		const mat2 coord = mat2(vec2(0.894, -0.826), vec2(0.677, 0.732));
 		float tile_s = lake ? 1.65 : 1.35;
 		vec4 fac = textureGrad(flowing_water_wind_map, coord * world_xz / tile_s,
@@ -570,7 +570,8 @@ vec3 nextgen_direct_sun_light(
 		float exposed = smoothstep(0.02, 0.16, dot(facet, L)) * smoothstep(0.04, 0.18, dot(facet, V));
 		float energy = fvar * 1.10 * min(7.5, 58.0 * f_hv);
 		float dist_w = 1.0 - smoothstep(120.0, 800.0, dist);
-		flashes = min(3.2, activity * exposed * (energy / aa2 * spot * spot * spot) * dist_w * 0.48);
+		float glint = smoothstep(0.28, 1.0, spot * spot * spot);
+		flashes = min(2.8, activity * exposed * (energy / aa2 * glint) * dist_w * 0.55);
 	}
 
 	// Low-sun warm horizon arc reflection
@@ -583,7 +584,7 @@ vec3 nextgen_direct_sun_light(
 		haze = arc * (0.12 + 0.45 * f_hv) * spread * smoothstep(-0.05, 0.18, R.y) * 0.16;
 	}
 
-	float total = spec_disk * 0.42 + flashes * glitter_scale + haze * glitter_scale * 0.35;
+	float total = spec_disk * 0.32 + flashes * glitter_scale + haze * glitter_scale * 0.28;
 	if (polarizer > 0.01) {
 		vec3 up = cam_up;
 		float up_view = dot(V, up);

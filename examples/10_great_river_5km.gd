@@ -44,12 +44,15 @@ var _hud_accum := 0.0
 var _active_preset := 0
 var _built := false
 var _preset_override := -1
+var _prev_shadow_q := 4
 
 
 func _ready() -> void:
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("preset="):
 			_preset_override = clampi(int(a.substr(7)) - 1, 0, PRESETS.size() - 1)
+	_prev_shadow_q = int(ProjectSettings.get_setting("rendering/lights_and_shadows/directional_shadow/soft_shadow_filter_quality", 4))
+	RenderingServer.directional_soft_shadow_filter_set_quality(RenderingServer.SHADOW_QUALITY_SOFT_LOW)
 	_build_scene()
 	if _preset_override >= 0:
 		_jump_preset(_preset_override)
@@ -62,6 +65,7 @@ func get_river() -> WaterRiver:
 
 
 func _exit_tree() -> void:
+	RenderingServer.directional_soft_shadow_filter_set_quality(_prev_shadow_q)
 	var mgr := get_tree().root.get_node_or_null("WaterManager")
 	if mgr != null:
 		mgr.draw_distance = 0.0
@@ -185,9 +189,7 @@ func _build_scene() -> void:
 			sm.sun_curve = 0.06
 			env.sky.sky_material = sm
 	env.ssao_enabled = false
-	env.glow_intensity = 0.16
-	env.glow_bloom = 0.0
-	env.glow_hdr_threshold = 1.6
+	env.glow_enabled = false
 	env.fog_enabled = true
 	env.fog_density = 0.00038
 	env.fog_aerial_perspective = 0.72
