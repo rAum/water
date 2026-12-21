@@ -41,6 +41,8 @@ class Gpu extends RefCounted:
 	var slope_mips: Array[RID] = []
 	var spec_uset: RID
 	var mip_usets: Array[RID] = []
+	var push_buf: PackedByteArray
+	var mip_pushes: Array[PackedByteArray] = []
 	var modes_buffer: RID
 	var height_tex: Texture2DRD
 	var slopes_tex: Texture2DRD
@@ -85,9 +87,33 @@ func configure(tex_size: int) -> void:
 		_supported = false
 		_publish_fallbacks()
 		return
+	var shader_file: RDShaderFile = load("res://addons/flowing_water/render/wind_spectrum.glsl")
+	if shader_file == null:
+		push_warning("FlowingWater: wind_spectrum.glsl not found")
+		_supported = false
+		_publish_fallbacks()
+		return
+	var spirv := shader_file.get_spirv()
+	if spirv.compile_error_compute != "":
+		push_warning("FlowingWater: wind_spectrum.glsl failed to compile: %s" % spirv.compile_error_compute)
+		_supported = false
+		_publish_fallbacks()
+		return
+	var mip_file: RDShaderFile = load("res://addons/flowing_water/render/wind_mipgen.glsl")
+	if mip_file == null:
+		push_warning("FlowingWater: wind_mipgen.glsl not found")
+		_supported = false
+		_publish_fallbacks()
+		return
+	var mip_spirv := mip_file.get_spirv()
+	if mip_spirv.compile_error_compute != "":
+		push_warning("FlowingWater: wind_mipgen.glsl failed to compile: %s" % mip_spirv.compile_error_compute)
+		_supported = false
+		_publish_fallbacks()
+		return
 	_gpu = Gpu.new()
 	RenderingServer.call_on_render_thread(
-		WaterWindSpectrum._init_rd.bind(_gpu, _size, _mode_bytes, _on_rd_init)
+		WaterWindSpectrum._init_rd.bind(_gpu, _size, _mode_bytes, spirv, mip_spirv, _on_rd_init)
 	)
 
 
@@ -282,33 +308,13 @@ func _build_modes() -> void:
 
 # --------------------------------------------------------- render thread side --
 
-static func _init_rd(gpu: Gpu, tex_size: int, mode_bytes: PackedByteArray, done: Callable) -> void:
+static func _init_rd(gpu: Gpu, tex_size: int, mode_bytes: PackedByteArray,
+		spirv: RDShaderSPIRV, mip_spirv: RDShaderSPIRV, done: Callable) -> void:
 	var rd := RenderingServer.get_rendering_device()
 	gpu.rd = rd
 	gpu.size = tex_size
-	var shader_file: RDShaderFile = load("res://addons/flowing_water/render/wind_spectrum.glsl")
-	if shader_file == null:
-		push_warning("FlowingWater: wind_spectrum.glsl not found")
-		done.call_deferred(gpu, false)
-		return
-	var spirv := shader_file.get_spirv()
-	if spirv.compile_error_compute != "":
-		push_warning("FlowingWater: wind_spectrum.glsl failed to compile: %s" % spirv.compile_error_compute)
-		done.call_deferred(gpu, false)
-		return
 	gpu.shader = rd.shader_create_from_spirv(spirv)
 	gpu.pipeline = rd.compute_pipeline_create(gpu.shader)
-
-	var mip_file: RDShaderFile = load("res://addons/flowing_water/render/wind_mipgen.glsl")
-	if mip_file == null:
-		push_warning("FlowingWater: wind_mipgen.glsl not found")
-		done.call_deferred(gpu, false)
-		return
-	var mip_spirv := mip_file.get_spirv()
-	if mip_spirv.compile_error_compute != "":
-		push_warning("FlowingWater: wind_mipgen.glsl failed to compile: %s" % mip_spirv.compile_error_compute)
-		done.call_deferred(gpu, false)
-		return
 	gpu.mip_shader = rd.shader_create_from_spirv(mip_spirv)
 	gpu.mip_pipeline = rd.compute_pipeline_create(gpu.mip_shader)
 
@@ -368,7 +374,15 @@ static func _init_rd(gpu: Gpu, tex_size: int, mode_bytes: PackedByteArray, done:
 	spec_uniforms.append(u2)
 	gpu.spec_uset = rd.uniform_set_create(spec_uniforms, gpu.shader, 0)
 
+	gpu.push_buf = PackedByteArray()
+	gpu.push_buf.resize(32)
+	gpu.push_buf.encode_s32(16, tex_size)
+	gpu.push_buf.encode_s32(20, TOTAL_MODES)
+	gpu.push_buf.encode_float(24, PERIOD_0)
+	gpu.push_buf.encode_float(28, PERIOD_1)
+
 	gpu.mip_usets.clear()
+	gpu.mip_pushes.clear()
 	for m in range(1, mip_count):
 		var mu: Array[RDUniform] = []
 		var src_u := RDUniform.new()
@@ -382,6 +396,11 @@ static func _init_rd(gpu: Gpu, tex_size: int, mode_bytes: PackedByteArray, done:
 		dst_u.add_id(gpu.slope_mips[m])
 		mu.append(dst_u)
 		gpu.mip_usets.append(rd.uniform_set_create(mu, gpu.mip_shader, 0))
+		var mp := PackedByteArray()
+		mp.resize(16)
+		mp.encode_s32(0, maxi(1, tex_size >> m))
+		mp.encode_s32(4, maxi(1, tex_size >> m))
+		gpu.mip_pushes.append(mp)
 
 	gpu.height_tex = Texture2DRD.new()
 	gpu.height_tex.texture_rd_rid = gpu.height_rid
@@ -395,15 +414,16 @@ static func _render_step(gpu: Gpu, time: float, wind_scale: float, cos_ang: floa
 	if not gpu.ready or gpu.rd == null:
 		return
 	var rd := gpu.rd
-	var push := PackedFloat32Array([time, wind_scale, cos_ang, sin_ang]).to_byte_array()
-	push.append_array(PackedInt32Array([gpu.size, TOTAL_MODES]).to_byte_array())
-	push.append_array(PackedFloat32Array([PERIOD_0, PERIOD_1]).to_byte_array())
+	gpu.push_buf.encode_float(0, time)
+	gpu.push_buf.encode_float(4, wind_scale)
+	gpu.push_buf.encode_float(8, cos_ang)
+	gpu.push_buf.encode_float(12, sin_ang)
 
 	var groups := (gpu.size + 7) / 8
 	var cl := rd.compute_list_begin()
 	rd.compute_list_bind_compute_pipeline(cl, gpu.pipeline)
 	rd.compute_list_bind_uniform_set(cl, gpu.spec_uset, 0)
-	rd.compute_list_set_push_constant(cl, push, push.size())
+	rd.compute_list_set_push_constant(cl, gpu.push_buf, 32)
 	rd.compute_list_dispatch(cl, groups, groups, 1)
 	rd.compute_list_end()
 
@@ -412,11 +432,10 @@ static func _render_step(gpu: Gpu, time: float, wind_scale: float, cos_ang: floa
 		for m in range(1, gpu.mip_count):
 			var mw := maxi(1, gpu.size >> m)
 			var mh := maxi(1, gpu.size >> m)
-			var mpush := PackedInt32Array([mw, mh, 0, 0]).to_byte_array()
 			var mcl := rd.compute_list_begin()
 			rd.compute_list_bind_compute_pipeline(mcl, gpu.mip_pipeline)
 			rd.compute_list_bind_uniform_set(mcl, gpu.mip_usets[m - 1], 0)
-			rd.compute_list_set_push_constant(mcl, mpush, mpush.size())
+			rd.compute_list_set_push_constant(mcl, gpu.mip_pushes[m - 1], 16)
 			rd.compute_list_dispatch(mcl, (mw + 7) / 8, (mh + 7) / 8, 1)
 			rd.compute_list_end()
 

@@ -12,26 +12,23 @@ extends Node
 const MIRROR_WATER_LAYER := 1 << 19 # layer 20: visible to main_cam, hidden from mirror_cam
 const MIRROR_SKIP_LAYER := 1 << 18  # layer 19: small shore details skipped in reflection pass
 const MIN_WIDTH := 256
-const MAX_WIDTH := 480
 const MAX_POND_DIST := 120.0
 const MAX_RIVER_DIST := 240.0
 const MAX_RIVER_SLOPE := 0.30 # max |dy| over 6 m sample span (gentle meandering rivers only)
 const TAG_REFRESH_INTERVAL := 0.5
-const RIVER_PLANE_INTERVAL := 0.15
 
 var _vp: SubViewport
 var _cam: Camera3D
 var _mirror_env: Environment
 var _src_env: Environment
+var _mirror_env_dirty := true
 var _active := false
+var _published_inactive := false
+var _bound_vp_tex := false
 var _last_plane_y := 0.0
 var _water_meshes: Array[MeshInstance3D] = []
-var _tagged_ids: Dictionary = {}
 var _last_registry_count := -1
 var _tag_accum := 0.0
-var _plane_accum := 0.0
-var _last_plane_cam := Vector3.INF
-var _cached_plane := {"valid": false, "y": 0.0}
 var _cfg_bodies: Array[Node3D] = []
 var _cfg_junctions: Array[Node3D] = []
 var _cfg_quality := 0
@@ -94,6 +91,7 @@ func _ensure_viewport() -> void:
 	_vp.mesh_lod_threshold = 4.0
 	_vp.render_target_update_mode = SubViewport.UPDATE_DISABLED
 	_vp.size = Vector2i(480, 270)
+	_bound_vp_tex = false
 	add_child(_vp)
 
 	_cam = Camera3D.new()
@@ -134,7 +132,6 @@ func update_mirror(
 		_cached_body = null
 		deactivate()
 		return
-	_cached_plane = plane_info
 
 	var plane_y: float = float(plane_info["y"])
 	if main_cam.global_position.y <= plane_y + 0.08:
@@ -190,9 +187,15 @@ func update_mirror(
 	# HDR reflection viewport outputs clean linear HDR light.
 	var world := main_cam.get_world_3d()
 	if world != null and world.environment != null:
-		if _src_env != world.environment or _mirror_env == null:
+		if _src_env != world.environment:
+			_disconnect_src_env()
 			_src_env = world.environment
-			_mirror_env = world.environment.duplicate() as Environment
+			if not _src_env.changed.is_connected(_on_src_env_changed):
+				_src_env.changed.connect(_on_src_env_changed)
+			_mirror_env_dirty = true
+		if _mirror_env == null or _mirror_env_dirty:
+			_mirror_env_dirty = false
+			_mirror_env = _src_env.duplicate() as Environment
 			_mirror_env.tonemap_mode = Environment.TONE_MAPPER_LINEAR
 			_mirror_env.glow_enabled = false
 			_mirror_env.ssao_enabled = false
@@ -201,22 +204,38 @@ func update_mirror(
 			_mirror_env.volumetric_fog_enabled = false
 		_cam.environment = _mirror_env
 	else:
+		_disconnect_src_env()
+		_mirror_env = null
 		_cam.environment = null
 
 	_vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS
-	RenderingServer.global_shader_parameter_set("flowing_water_mirror_tex", _vp.get_texture())
+	if not _bound_vp_tex or was_inactive:
+		RenderingServer.global_shader_parameter_set("flowing_water_mirror_tex", _vp.get_texture())
+		_bound_vp_tex = true
+	_published_inactive = false
 	RenderingServer.global_shader_parameter_set("flowing_water_mirror_plane", Vector4(0.0, plane_y, 0.0, 1.0))
 	RenderingServer.global_shader_parameter_set("flowing_water_mirror_cam_pos", pos_m)
 
 
+func _on_src_env_changed() -> void:
+	_mirror_env_dirty = true
+
+
+func _disconnect_src_env() -> void:
+	if _src_env != null and is_instance_valid(_src_env) and _src_env.changed.is_connected(_on_src_env_changed):
+		_src_env.changed.disconnect(_on_src_env_changed)
+	_src_env = null
+
+
 func deactivate() -> void:
-	if _vp != null:
+	if _vp != null and _vp.render_target_update_mode != SubViewport.UPDATE_DISABLED:
 		_vp.render_target_update_mode = SubViewport.UPDATE_DISABLED
 	_cached_body = null
 	if _active or not _water_meshes.is_empty():
 		_restore_water_meshes()
 		_active = false
-	_publish_inactive()
+	if not _published_inactive:
+		_publish_inactive()
 
 
 func restore_body(body: Node3D) -> void:
@@ -251,7 +270,6 @@ func _tag_water_meshes(bodies: Array[Node3D], junctions: Array[Node3D]) -> void:
 		if is_instance_valid(old) and not new_ids.has(old.get_instance_id()) and old.layers == MIRROR_WATER_LAYER:
 			old.layers = 1
 	_water_meshes = kept
-	_tagged_ids = new_ids
 
 
 func _restore_water_meshes() -> void:
@@ -259,7 +277,6 @@ func _restore_water_meshes() -> void:
 		if is_instance_valid(mi) and mi.layers == MIRROR_WATER_LAYER:
 			mi.layers = 1
 	_water_meshes.clear()
-	_tagged_ids.clear()
 	_last_registry_count = -1
 
 
@@ -285,7 +302,9 @@ func _pick_reflection_body(main_cam: Camera3D, bodies: Array[Node3D]) -> Node3D:
 		var st: WaterStyle = b.get("style")
 		if st == null or st.shader_variant != WaterStyle.Variant.NEXTGEN:
 			continue
-		var d2 := b.global_position.distance_squared_to(cam_pos)
+		var pond := b as WaterPond
+		var box := pond.get_water_aabb()
+		var d2 := cam_pos.clamp(box.position, box.end).distance_squared_to(cam_pos)
 		if d2 < best_pond_d2:
 			best_pond_d2 = d2
 			best_pond = b
@@ -313,18 +332,16 @@ func _pick_reflection_body(main_cam: Camera3D, bodies: Array[Node3D]) -> Node3D:
 		var s_look := rv.curve.get_closest_offset(local_look)
 		var s_cam := rv.curve.get_closest_offset(local_cam)
 		var total_len := rv.curve.get_baked_length()
-		var p_look: Vector3 = rv.global_transform * (rv.frame_at(s_look)["pos"] as Vector3)
-		var p_cam: Vector3 = rv.global_transform * (rv.frame_at(s_cam)["pos"] as Vector3)
+		var p_look: Vector3 = rv.global_transform * rv.curve.sample_baked(s_look, true)
+		var p_cam: Vector3 = rv.global_transform * rv.curve.sample_baked(s_cam, true)
 		var d2_look := Vector2(p_look.x - look_pt.x, p_look.z - look_pt.z).length_squared()
 		var d2_cam := Vector2(p_cam.x - cam_pos.x, p_cam.z - cam_pos.z).length_squared()
 		var s := s_look if d2_look <= d2_cam else s_cam
 		var d2 := minf(d2_look, d2_cam)
 		if d2 > best_river_d2:
 			continue
-		var f_a := rv.frame_at(clampf(s - 3.0, 0.0, total_len))
-		var f_b := rv.frame_at(clampf(s + 3.0, 0.0, total_len))
-		var pa: Vector3 = rv.global_transform * (f_a["pos"] as Vector3)
-		var pb: Vector3 = rv.global_transform * (f_b["pos"] as Vector3)
+		var pa: Vector3 = rv.global_transform * rv.curve.sample_baked(clampf(s - 3.0, 0.0, total_len), true)
+		var pb: Vector3 = rv.global_transform * rv.curve.sample_baked(clampf(s + 3.0, 0.0, total_len), true)
 		if absf(pa.y - pb.y) <= MAX_RIVER_SLOPE:
 			best_river_d2 = d2
 			best_river = rv
@@ -340,9 +357,11 @@ func _eval_plane_y(main_cam: Camera3D, body: Node3D) -> Dictionary:
 		return {"valid": false, "y": 0.0}
 	var cam_pos := main_cam.global_position
 	if body is WaterPond:
-		if body.global_position.distance_squared_to(cam_pos) > MAX_POND_DIST * MAX_POND_DIST:
+		var pond := body as WaterPond
+		var box := pond.get_water_aabb()
+		if cam_pos.clamp(box.position, box.end).distance_squared_to(cam_pos) > MAX_POND_DIST * MAX_POND_DIST:
 			return {"valid": false, "y": 0.0}
-		return {"valid": true, "y": body.global_position.y}
+		return {"valid": true, "y": pond.water_level()}
 	if body is WaterRiver:
 		var rv := body as WaterRiver
 		if rv.curve == null:
@@ -351,21 +370,21 @@ func _eval_plane_y(main_cam: Camera3D, body: Node3D) -> Dictionary:
 		if total_len < 1.0:
 			return {"valid": false, "y": 0.0}
 		var s_cam := rv.curve.get_closest_offset(rv.to_local(cam_pos))
-		var f_cam := rv.frame_at(s_cam)
-		var p_cam: Vector3 = rv.global_transform * (f_cam["pos"] as Vector3)
+		var p_cam: Vector3 = rv.global_transform * rv.curve.sample_baked(s_cam, true)
 		var d2_xz := Vector2(p_cam.x - cam_pos.x, p_cam.z - cam_pos.z).length_squared()
 		if d2_xz > MAX_RIVER_DIST * MAX_RIVER_DIST:
 			return {"valid": false, "y": 0.0}
-		var tan_w := (rv.global_transform.basis * (f_cam["dir"] as Vector3)).normalized()
+		var p_prev := rv.curve.sample_baked(maxf(s_cam - 0.5, 0.0), true)
+		var p_next := rv.curve.sample_baked(minf(s_cam + 0.5, total_len), true)
+		var tan_w := rv.global_transform.basis * (p_next - p_prev)
+		tan_w = tan_w.normalized() if tan_w.length_squared() > 1e-6 else Vector3.FORWARD
 		var fwd := -main_cam.global_basis.z
 		var s_focus := clampf(s_cam + clampf(fwd.dot(tan_w) * 28.0, -8.0, 42.0), 0.0, total_len)
-		var f_a := rv.frame_at(clampf(s_focus - 3.0, 0.0, total_len))
-		var f_b := rv.frame_at(clampf(s_focus + 3.0, 0.0, total_len))
-		var pa: Vector3 = rv.global_transform * (f_a["pos"] as Vector3)
-		var pb: Vector3 = rv.global_transform * (f_b["pos"] as Vector3)
+		var pa: Vector3 = rv.global_transform * rv.curve.sample_baked(clampf(s_focus - 3.0, 0.0, total_len), true)
+		var pb: Vector3 = rv.global_transform * rv.curve.sample_baked(clampf(s_focus + 3.0, 0.0, total_len), true)
 		if absf(pa.y - pb.y) > MAX_RIVER_SLOPE:
 			return {"valid": false, "y": 0.0}
-		var py: float = (rv.global_transform * (rv.frame_at(s_focus)["pos"] as Vector3)).y
+		var py: float = (rv.global_transform * rv.curve.sample_baked(s_focus, true)).y
 		return {"valid": true, "y": py}
 	return {"valid": false, "y": 0.0}
 
@@ -379,10 +398,13 @@ static func _get_fallback_tex() -> ImageTexture:
 
 
 func _publish_inactive() -> void:
+	_bound_vp_tex = false
+	_published_inactive = true
 	RenderingServer.global_shader_parameter_set("flowing_water_mirror_tex", _get_fallback_tex())
 	RenderingServer.global_shader_parameter_set("flowing_water_mirror_plane", Vector4(0.0, 0.0, 0.0, 0.0))
 	RenderingServer.global_shader_parameter_set("flowing_water_mirror_cam_pos", Vector3(0.0, -1e5, 0.0))
 
 
 func _exit_tree() -> void:
+	_disconnect_src_env()
 	deactivate()

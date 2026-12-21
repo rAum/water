@@ -52,8 +52,9 @@ func _redraw(gizmo: EditorNode3DGizmo) -> void:
 
 	# 2. 4 radial funnel cross-section profiles + swirl direction arrows
 	var funnel_lines := PackedVector3Array()
-	var vx := vortex.global_position.x
-	var vz := vortex.global_position.z
+	var eye := vortex.eye_xz(0.0)
+	var vx := eye.x
+	var vz := eye.y
 	var s_sgn := 1.0 if vortex.spin >= 0.0 else -1.0
 	var arrow_len := clampf(r_core * 0.48, 0.25, 1.1)
 	var head_len := arrow_len * 0.35

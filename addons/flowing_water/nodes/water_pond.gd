@@ -627,7 +627,7 @@ func drawn_height(world_pos: Vector3, t: float) -> float:
 		var calm := 1.0 - clampf(speed / 0.6, 0.0, 1.0)
 		if style != null and style.shader_variant == WaterStyle.Variant.NEXTGEN and mgr.has_method("sample_spectral_height"):
 			var sh: float = mgr.sample_spectral_height(m, t)
-			lift += sh * (ww_h / 0.015) * (wind_ripples / 0.4) * calm * shore * smoothstep(0.1, 0.5, depth)
+			lift += sh * 0.78 * (ww_h / 0.015) * (wind_ripples / 0.4) * calm * shore * smoothstep(0.1, 0.5, depth)
 		else:
 			var wd := Vector2(0.6, 0.8).normalized()
 			var warp := Vector2(

@@ -3536,7 +3536,7 @@ func drawn_height(world_pos: Vector3, t: float) -> float:
 		h0 = mgr.sample_noise(Vector2(across * 0.22, s * 0.16 - t * 0.02), 2) - 0.5
 	var lift := (off * (1.0 - fall) + h0 * 2.0 * amp + 0.02 * foam) * shore
 	if style != null and style.shader_variant == WaterStyle.Variant.NEXTGEN:
-		var energy := shore * smoothstep(0.17, 0.65, foam) * smoothstep(0.48, 3.1, speed) * (1.0 - fall) * style.nextgen_roller_strength
+		var energy := shore * smoothstep(0.17, 0.65, foam) * smoothstep(0.48, 3.1, speed) * (1.0 - fall) * style.nextgen_roller_strength * smoothstep(0.14, 0.45, depth)
 		if energy > 0.001:
 			lift += _nextgen_packet_height(Vector2(across, s), t) * energy
 	return base + lift
@@ -3547,24 +3547,23 @@ static func _nextgen_packet_height(st: Vector2, t: float) -> float:
 	const LIFE := 3.28
 	const COUNT := 6
 	const PERIOD := LIFE / float(COUNT)
-	var base := floori(t / PERIOD)
+	var base := floorf(t / PERIOD)
 	var h := 0.0
 	for i in COUNT:
-		var id := base - i
-		var age := t - float(id) * PERIOD
+		var id := base - float(i)
+		var age := t - id * PERIOD
 		var env := sin(PI * age / LIFE)
 		env *= env
-		var seed_i := int(((id * 0x4f1bbcdc) ^ -1204921) & 0x7FFFFFFF)
-		var r1 := fmod(absf(sin(float(seed_i) * 0.00137 + 1.17)) * 43758.5453, 1.0)
-		var r2 := fmod(absf(sin(float(seed_i) * 0.00291 + 4.31)) * 24634.6345, 1.0)
-		var r3 := fmod(absf(sin(float(seed_i) * 0.00419 + 9.07)) * 19571.1371, 1.0)
-		var r4 := fmod(absf(sin(float(seed_i) * 0.00571 + 2.71)) * 31337.9123, 1.0)
-		var sgn := 1.0 if (id & 1) != 0 else -1.0
+		var r1 := fposmod(sin(id * 12.9898 + 78.233) * 43758.5453, 1.0)
+		var r2 := fposmod(sin(id * 39.3468 + 11.135) * 24634.6345, 1.0)
+		var r3 := fposmod(sin(id * 73.1560 + 52.235) * 19571.1371, 1.0)
+		var r4 := fposmod(sin(id * 21.7340 + 91.417) * 31337.9123, 1.0)
+		var sgn := -1.0 if fmod(absf(id), 2.0) < 0.5 else 1.0
 		var kx := sgn * (0.38 + 1.05 * r1)
 		var kz := 1.38 + 1.92 * r2
 		var freq := 1.03 + 1.12 * kz + 1.88 * r3
 		var phase := r4 * TAU - age * freq
-		var amp := (0.045 + 0.032 * r1) * sqrt(2.15 / kz) * env
+		var amp := (0.015 + 0.012 * r1) * sqrt(2.15 / kz) * env
 		var q := st.x * kx + st.y * kz
 		var sn := sin(q + phase)
 		h += amp * (sn + 0.109 * (2.0 * sn * sn - 1.0))

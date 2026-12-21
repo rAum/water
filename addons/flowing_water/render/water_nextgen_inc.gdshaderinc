@@ -608,7 +608,11 @@ vec3 nextgen_direct_sun_light(
 	float aa = a * a + min(0.004, variance);
 
 	float ratio = 1.0 + (lake ? 0.30 : 0.14) * min(1.0, wind_strength) * (1.0 - rough);
-	vec3 tangent = normalize(vec3(0.257, 0.0, 0.966) - N * dot(vec3(0.257, 0.0, 0.966), N));
+	vec3 t_raw = vec3(0.257, 0.0, 0.966) - N * dot(vec3(0.257, 0.0, 0.966), N);
+	if (dot(t_raw, t_raw) < 1e-6) {
+		t_raw = vec3(1.0, 0.0, 0.0) - N * N.x;
+	}
+	vec3 tangent = normalize(t_raw);
 	float along = dot(tangent, H);
 	float residual = max(0.0, 1.0 - nh * nh);
 	float along2 = min(residual, along * along);
@@ -643,7 +647,9 @@ vec3 nextgen_direct_sun_light(
 	float spread = 1.0 - smoothstep(0.24, 0.55, L.y);
 	float haze = 0.0;
 	if (spread > 0.005) {
-		float phi = clamp(dot(normalize(R.xz + vec2(1e-5)), normalize(L.xz + vec2(1e-5))), 0.0, 1.0);
+		vec2 r_xz = R.xz * inversesqrt(max(1e-8, dot(R.xz, R.xz)));
+		vec2 l_xz = L.xz * inversesqrt(max(1e-8, dot(L.xz, L.xz)));
+		float phi = clamp(dot(r_xz, l_xz), 0.0, 1.0);
 		float elev = R.y - 0.61 * L.y;
 		float arc = exp2(log2(max(1e-5, phi)) * 22.0 - 1.4427 * elev * elev * 38.0);
 		haze = arc * (0.12 + 0.45 * f_hv) * spread * smoothstep(-0.05, 0.18, R.y) * 0.16;

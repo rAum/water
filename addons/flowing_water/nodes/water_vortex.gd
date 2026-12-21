@@ -132,7 +132,7 @@ func sink_height(world_xz: Vector2, t: float) -> float:
 	var swell := 0.65 * sin(4.0 * k + 0.36 * r + 0.61 * t) \
 		+ 0.35 * sin(7.0 * k - 1.41 * r - 1.22 * t)
 	var ridge := sin(3.0 * a + 3.9 * r + 4.8 * t + 1.3 * sin(k - 0.3 * t) + 1.8 * sin(a + 1.5 * r + 0.7 * t))
-	return env * (-f * funnel_depth * pressure + f * neck * (0.117 * swell + 0.029 * ridge) / (1.0 + 0.009 * d2))
+	return env * (-f * funnel_depth * pressure + f * neck * (0.105 * swell + 0.024 * ridge) / (1.0 + 0.009 * d2))
 
 
 func velocity_at(world_xz: Vector2, t: float) -> Vector2:

@@ -230,6 +230,8 @@ func _button(text: String, on_pressed: Callable) -> Button:
 
 # runs an action that edits the curve/widths, wrapped in one undo step
 func _with_curve_undo(river: WaterRiver, action_name: String, action: Callable) -> void:
+	if river == null or river.curve == null:
+		return
 	var before_pts := _curve_points(river)
 	var before_widths := river.widths.duplicate()
 	action.call()
@@ -245,6 +247,8 @@ func _with_curve_undo(river: WaterRiver, action_name: String, action: Callable) 
 
 static func _curve_points(river: WaterRiver) -> Array:
 	var pts := []
+	if river == null or river.curve == null:
+		return pts
 	for p in river.curve.point_count:
 		pts.append([
 			river.curve.get_point_position(p),
@@ -297,8 +301,11 @@ func _bake_river(river: WaterRiver, button: Button, info: Label) -> void:
 		undo_redo.add_do_property(river, "baked_segments", river.baked_segments.duplicate())
 		undo_redo.add_undo_property(river, "baked_segments", old_segments)
 		undo_redo.commit_action(false)
-	var data: WaterData = river.baked_segments[0]
-	button.text = "Bake  (%.1f s, max %.1f m/s)" % [data.bake_ms / 1000.0, data.max_speed]
+	if not river.baked_segments.is_empty() and river.baked_segments[0] is WaterData:
+		var data: WaterData = river.baked_segments[0]
+		button.text = "Bake  (%.1f s, max %.1f m/s)" % [data.bake_ms / 1000.0, data.max_speed]
+	else:
+		button.text = "Bake"
 	if is_instance_valid(info):
 		info.text = _river_summary(river)
 	button.disabled = false

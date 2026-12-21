@@ -292,7 +292,7 @@ void vertex() {
 #endif
 
 	v_wave_slope = vec2(0.0);
-	float dist = length(wp - (INV_VIEW_MATRIX * vec4(0.0, 0.0, 0.0, 1.0)).xyz);
+	float dist = length(wp - CAMERA_POSITION_WORLD);
 	float dist_fade = 1.0 - smoothstep(vertex_wave_max_dist * 0.6, vertex_wave_max_dist, dist);
 #ifdef VERTEX_WAVES
 	// Standing waves: big shapes that stay over their rocks. They drift at a
@@ -514,6 +514,13 @@ void fragment() {
 	// still water (a pond or lake: a body with wind ripples), and how calm it is here
 	bool lake = wind_ripple_strength > 0.001;
 	float still = 1.0 - clamp(speed / 0.5, 0.0, 1.0);
+	vec3 cam_pos = CAMERA_POSITION_WORLD;
+	vec3 to_cam = cam_pos - v_world;
+	float dist = max(length(to_cam), 1e-4);
+	vec3 view_dir = to_cam / dist;
+#ifdef NEXTGEN
+	vec3 s_sun_l = normalize(flowing_water_sun_dir);
+#endif
 
 	// --- detail noise: three-phase flow sampling, per-pixel phase jitter ------
 	float tile = 2.0 / max(s_foam_tile, 0.25);
@@ -534,7 +541,6 @@ void fragment() {
 	float per = lake ? 4.0 : 1.0;
 #ifdef FLOW_TEXTURES
 	// --- painted maps: chop, swell and foam, each at its own share of the speed
-	float cam_d = length(v_world - (INV_VIEW_MATRIX * vec4(0.0, 0.0, 0.0, 1.0)).xyz);
 	bool ridden = travel_speed > 0.001;     // a river (a pond has no travel table)
 	// ride metres per metre downstream
 	float squeeze = ridden ? travel_speed / max(v_ride.y, 0.05) : 1.0;
@@ -581,7 +587,7 @@ void fragment() {
 	vec2 detail_slope = chop * mix(0.75, 0.6, swift) + swell * mix(0.35, 1.0, swift);
 #ifdef NEXTGEN
 	bool s_need_streaks = (mask > 0.005 || lake || fall > 0.005 || v_fall_t > 0.001
-		|| baked_depth < 0.70 || fade_out_len_m > 0.001 || cam_d < 24.0 || speed > 1.6);
+		|| baked_depth < 0.70 || fade_out_len_m > 0.001 || dist < 24.0 || speed > 1.6);
 	vec4 streaks = s_need_streaks
 		? ride_sample(flow_streaks_tex, ride + wander, vel, flowtex_foam_tile, 1.0, 1.1 * per, 0.12, jit + 0.11, TIME)
 		: vec4(0.5);
@@ -591,7 +597,7 @@ void fragment() {
 	float fine = streaks.g;
 #if FLOW_TEXTURES >= 3
 	// up close: the same map again, smaller and turned over
-	float near_w = 1.0 - smoothstep(5.0, 14.0, cam_d);
+	float near_w = 1.0 - smoothstep(5.0, 14.0, dist);
 	if (near_w > 0.01 && (mask > 0.1 || lake)) {
 		vec4 s2 = ride_sample(flow_streaks_tex, (ride + wander) * vec2(-1.0, 1.0) + vec2(0.7, 0.0), vel * vec2(-1.0, 1.0), flowtex_foam_tile * 0.37, 1.0, 0.7 * per, 0.05, jit + 0.63, TIME);
 		s2.b = 1.0 - s2.b;
@@ -624,7 +630,7 @@ void fragment() {
 #ifdef FOAM_DETAIL
 	// close-range bubble structure: a third, fine layer that only exists
 	// where it can be seen
-	float near_w = 1.0 - smoothstep(6.0, 14.0, length(v_world - (INV_VIEW_MATRIX * vec4(0.0, 0.0, 0.0, 1.0)).xyz));
+	float near_w = 1.0 - smoothstep(6.0, 14.0, dist);
 	float fine = 0.5;
 	if (near_w > 0.01 && mask > 0.1) {
 		vec4 d3 = flow_phases(uvm, flow_m, 4.7 * tile, 0.3 * per, jit + 0.25, TIME);
@@ -653,7 +659,7 @@ void fragment() {
 	// more coverage to keep the same amount of white on the water
 #define BUB_COVER(cv) min((cv) * 1.45, 1.0)
 	FoamBubbles fbub;
-	bub_w = 1.0 - smoothstep(16.0, 32.0, length(v_world - (INV_VIEW_MATRIX * vec4(0.0, 0.0, 0.0, 1.0)).xyz));
+	bub_w = 1.0 - smoothstep(16.0, 32.0, dist);
 	// three more reads: only where foam can show (white water, the plunge,
 	// a pond's shore and drifting inflow foam, a river running into still water)
 	bool can_foam = mask > 0.03 || v_plunge > 0.001
@@ -678,7 +684,7 @@ void fragment() {
 #ifdef FLOW_TEXTURES
 	// the map draws its own edges: keep them crisp up close; with distance
 	// its mipmaps average out and the threshold has to soften with them
-	foam_soft = s_foam_soft * mix(0.55, 1.8, smoothstep(6.0, 60.0, cam_d));
+	foam_soft = s_foam_soft * mix(0.55, 1.8, smoothstep(6.0, 60.0, dist));
 #endif
 #define FOAM_COVER(base, cv) smoothstep(1.0 - (cv) - foam_soft, 1.0 - (cv) + foam_soft, base)
 #endif
@@ -863,7 +869,7 @@ void fragment() {
 #endif
 #ifdef FLOW_TEXTURES
 	bub = streaks;
-	bub_w = 1.0 - smoothstep(12.0, 40.0, cam_d);
+	bub_w = 1.0 - smoothstep(12.0, 40.0, dist);
 #endif
 	// --- surface normal: add slopes, then build the normal in the river frame -
 	float rough_amp = clamp(mix(s_detail_rest, s_detail_speed, clamp(speed / 3.0, 0.0, 1.0))
@@ -916,9 +922,9 @@ void fragment() {
 		float macro_gust = mix(0.28, 1.45, smoothstep(0.28, 0.72,
 			textureLod(noise_tex, v_world.xz * 0.009 - TIME * wind_dir * 0.015, 1.0).b));
 		float swell_fetch = smoothstep(1.2, 10.0, baked_depth);
-		float dist_n = 1.0 - 0.30 * smoothstep(120.0, 700.0, cam_d);
+		float dist_n = 1.0 - 0.30 * smoothstep(120.0, 700.0, dist);
 		vec2 sp0 = (nextgen_wind_sample(v_world.xz, 24.0, wind_dir, TIME).rg - 0.5) * swell_fetch * 0.42;
-		float sp_macro_far = swell_fetch * smoothstep(25.0, 140.0, cam_d);
+		float sp_macro_far = swell_fetch * smoothstep(25.0, 140.0, dist);
 		vec2 sp_macro = vec2(0.0);
 		if (sp_macro_far > 0.01) {
 			mat2 sp_r23 = mat2(vec2(0.9205, 0.3907), vec2(-0.3907, 0.9205));
@@ -928,7 +934,7 @@ void fragment() {
 		vec2 sp1 = nextgen_wind_sample(v_world.xz, 4.2, wind_dir, TIME).ba - 0.5;
 		mat2 sp_r37 = mat2(vec2(0.799, 0.602), vec2(-0.602, 0.799));
 		vec2 sp1b = transpose(sp_r37) * (nextgen_wind_sample(sp_r37 * v_world.xz + vec2(0.17, 0.61) * 7.3, 7.3, wind_dir, TIME).ba - 0.5);
-		float cap_w = 1.0 - smoothstep(14.0, 38.0, cam_d);
+		float cap_w = 1.0 - smoothstep(14.0, 38.0, dist);
 		vec2 sp2 = vec2(0.0);
 		if (cap_w > 0.01) {
 			mat2 sp_r52 = mat2(vec2(0.616, 0.788), vec2(-0.788, 0.616));
@@ -960,9 +966,9 @@ void fragment() {
 			float r_gust = textureLod(noise_tex, v_world.xz * 0.025 - TIME * wind_dir * 0.032, 0.0).b;
 			r_gust = mix(0.35, 1.35, smoothstep(0.30, 0.70, r_gust));
 			float r_fetch = smoothstep(1.2, 10.0, baked_depth);
-			float r_dist_n = 1.0 - 0.30 * smoothstep(120.0, 700.0, cam_d);
+			float r_dist_n = 1.0 - 0.30 * smoothstep(120.0, 700.0, dist);
 			vec2 rsp0 = (nextgen_wind_sample(v_world.xz, 24.0, wind_dir, TIME).rg - 0.5) * r_fetch * 0.45;
-			float r_macro_far = r_fetch * smoothstep(25.0, 140.0, cam_d);
+			float r_macro_far = r_fetch * smoothstep(25.0, 140.0, dist);
 			vec2 rsp_macro = vec2(0.0);
 			if (r_macro_far > 0.01) {
 				mat2 rsp_r23 = mat2(vec2(0.9205, 0.3907), vec2(-0.3907, 0.9205));
@@ -976,7 +982,7 @@ void fragment() {
 			mat2 rsp_r37 = mat2(vec2(0.799, 0.602), vec2(-0.602, 0.799));
 			vec2 rsp1b = transpose(rsp_r37) * (nextgen_wind_sample(rsp_r37 * v_world.xz + vec2(0.17, 0.61) * 7.3, 7.3, wind_dir, TIME).ba - 0.5);
 #endif
-			float rcap_w = 1.0 - smoothstep(14.0, 38.0, cam_d);
+			float rcap_w = 1.0 - smoothstep(14.0, 38.0, dist);
 			vec2 rsp2 = vec2(0.0);
 			if (rcap_w > 0.01) {
 				mat2 rsp_r52 = mat2(vec2(0.616, 0.788), vec2(-0.788, 0.616));
@@ -1051,10 +1057,6 @@ void fragment() {
 	sl = mix(sl, detail_slope * 0.9 + (bub.ba - 0.5) * 1.0 * bub_w, foam * 0.7);
 
 	vec3 n_world = normalize(v_norm0 - v_side * sl.x - v_tan * sl.y);
-	vec3 cam_pos = (INV_VIEW_MATRIX * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
-	vec3 to_cam = cam_pos - v_world;
-	float dist = length(to_cam);
-	vec3 view_dir = to_cam / dist;
 	// seen from below: flip. Which side is seen is a property of the surface
 	// as drawn, waves included: an eye just above the water looks at the
 	// near slope of a crest that stands higher than the eye, and that is
@@ -1294,7 +1296,11 @@ void fragment() {
 #if defined(USE_DEPTH_BUFFER) && defined(USE_SCREEN_TEXTURE)
 		// --- caustics: light focused onto whatever lies under the water --------
 		// drawn here, from the depth buffer, so every material receives them
+#ifdef NEXTGEN
+		if (s_caustics > 0.001 && !from_below && dist < 76.0 && baked_depth < 10.0 && t_sed > 0.06) {
+#else
 		if (s_caustics > 0.001 && !from_below) {
+#endif
 			vec3 bed = (INV_VIEW_MATRIX * vec4(vpos.xyz / vpos.w, 1.0)).xyz;
 			float column = v_world.y - bed.y;
 			if (column > 0.02) {
@@ -1311,7 +1317,7 @@ void fragment() {
 #ifdef NEXTGEN
 				// Wave-coupled Jacobian caustics with subtle chromatic dispersion
 				vec3 j_caus = nextgen_bed_focus(bed.xz, column, flow, speed, lake, wind_ripple_strength / 0.4,
-					normalize(flowing_water_sun_dir), s_caustics_size, TIME, dist, bed_n.y, step_px);
+					s_sun_l, s_caustics_size, TIME, dist, bed_n.y, step_px);
 				scene_refr *= mix(vec3(1.0), j_caus, clamp(s_caustics * t_sed * t_sed, 0.0, 1.5));
 #else
 				vec2 cuv = bed.xz * (1.0 / max(s_caustics_size, 0.1));
@@ -1526,7 +1532,6 @@ void fragment() {
 		// Two-segment Beer-Lambert optics: lit/shadowed volume scattering goes to
 		// ALBEDO; ONLY refracted bed radiance goes to EMISSION (no unlit milkiness).
 		float s_drop = min(thickness * max(abs(view_dir.y), 0.35), baked_depth + 0.15);
-		vec3 s_sun_l = normalize(flowing_water_sun_dir);
 		vec3 s_albedo, s_emission;
 		nextgen_two_segment_optics(s_absorption, s_scatter, s_sediment, s_clarity,
 			t_sed, thickness, s_drop, aer, scene_refr, n_world, view_dir, s_sun_l,
@@ -1606,9 +1611,8 @@ void fragment() {
 #ifdef NEXTGEN
 		if (!from_below && v_fall_t < 0.001) {
 			// Advected close-range 3D foam bubble relief (locked to flow, zero static swim)
-			vec3 s_sun_f = normalize(flowing_water_sun_dir);
 			foam_col = nextgen_close_foam_stack(foam_col, cover, foam_thick,
-				streaks, n_world, v_side, v_tan, s_sun_f, dist, s_close_foam);
+				streaks, n_world, v_side, v_tan, s_sun_l, dist, s_close_foam);
 		}
 #endif
 		albedo = mix(albedo, foam_col, foam_a);
@@ -1616,7 +1620,7 @@ void fragment() {
 		float rough = clamp(s_roughness + speed * 0.015, 0.0, 1.0);
 #ifdef NEXTGEN
 		// Cat's-paws micro-roughness up close + sub-pixel wave variance at distance (kills plastic aerial look)
-		float s_dist_rough = smoothstep(45.0, 420.0, cam_d) * 0.22 * mix(0.28, 1.55, s_wind_rough);
+		float s_dist_rough = smoothstep(45.0, 420.0, dist) * 0.22 * mix(0.28, 1.55, s_wind_rough);
 		float s_gust_rough = 0.032 * smoothstep(0.45, 1.25, s_wind_rough);
 		rough = clamp(rough + s_gust_rough + s_dist_rough, 0.0, 0.85);
 #endif
@@ -1643,7 +1647,7 @@ void fragment() {
 #ifdef NEXTGEN
 		vec3 s_crest_bl = vec3(0.0);
 		if (!from_below && v_fall_t < 0.001) {
-			s_crest_bl = nextgen_crest_light_through(n_world, view_dir, normalize(flowing_water_sun_dir),
+			s_crest_bl = nextgen_crest_light_through(n_world, view_dir, s_sun_l,
 				v_nextgen.x, mask, fresnel, s_nextgen_scatter, water_hue, t_sed) * (1.0 - foam_a);
 		}
 		BACKLIGHT = vec3(0.28) * fall_a + s_crest_bl;
@@ -1773,25 +1777,30 @@ void light() {
 	float spec_v = SPECULAR_AMOUNT * 0.5;
 	if ((spec_v > 0.00005 || ROUGHNESS < 0.85) && ndl > 0.0001) {
 		float water_smooth = 1.0 - smoothstep(0.45, 0.82, ROUGHNESS);
-		vec3 L_w = normalize((INV_VIEW_MATRIX * vec4(LIGHT, 0.0)).xyz);
-		vec3 V_w = normalize((INV_VIEW_MATRIX * vec4(VIEW, 0.0)).xyz);
-		vec3 N_w = normalize((INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).xyz);
-		float dist = length((INV_VIEW_MATRIX * vec4(0.0, 0.0, 0.0, 1.0)).xyz - v_world);
-
-		// Soft dielectric Schlick-GGX for point lights and rough foam highlights
-		vec3 H = normalize(VIEW + LIGHT);
-		float nh = max(dot(NORMAL, H), 0.0);
-		float nv = max(dot(NORMAL, VIEW), 0.02);
-		float hv = max(dot(H, VIEW), 0.0);
-		float a = max(ROUGHNESS * ROUGHNESS, 0.002);
-		float a2 = a * a;
-		float denom = nh * nh * (a2 - 1.0) + 1.0;
-		float D = a2 / max(1e-5, 3.14159265 * denom * denom);
-		float f0 = 0.08 * spec_v;
-		float F = f0 + (1.0 - f0) * pow(1.0 - hv, 5.0);
-		vec3 ggx = vec3(min(8.0, D * F * 0.25 / max(0.1, nv * ndl))) * ndl;
+		vec3 ggx = vec3(0.0);
+		if (!LIGHT_IS_DIRECTIONAL || water_smooth < 0.999) {
+			// Soft dielectric Schlick-GGX for point lights and rough foam highlights
+			vec3 H = normalize(VIEW + LIGHT);
+			float nh = max(dot(NORMAL, H), 0.0);
+			float nv = max(dot(NORMAL, VIEW), 0.02);
+			float hv = max(dot(H, VIEW), 0.0);
+			float a = max(ROUGHNESS * ROUGHNESS, 0.002);
+			float a2 = a * a;
+			float denom = nh * nh * (a2 - 1.0) + 1.0;
+			float D = a2 / max(1e-5, 3.14159265 * denom * denom);
+			float f0 = 0.08 * spec_v;
+			float F = f0 + (1.0 - f0) * pow(1.0 - hv, 5.0);
+			ggx = vec3(min(8.0, D * F * 0.25 / max(0.1, nv * ndl))) * ndl;
+		}
 
 		if (LIGHT_IS_DIRECTIONAL && water_smooth > 0.01) {
+			vec3 L_w = normalize((INV_VIEW_MATRIX * vec4(LIGHT, 0.0)).xyz);
+			vec3 V_w = normalize((INV_VIEW_MATRIX * vec4(VIEW, 0.0)).xyz);
+			vec3 N_w = normalize((INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).xyz);
+			float dist = length(INV_VIEW_MATRIX[3].xyz - v_world);
+			float blend_w = water_blend_w(v_metric.y);
+			float s_glitter = mix(style_nextgen_glitter, style_b_nextgen_glitter, blend_w);
+			float s_polarizer = mix(style_nextgen_polarizer, style_b_nextgen_polarizer, blend_w);
 			bool lake = wind_ripple_strength > 0.001;
 			vec3 cam_up = vec3(INV_VIEW_MATRIX[1].xyz);
 			float px_m = max(0.012, dist * 0.0018);
@@ -1800,7 +1809,7 @@ void light() {
 			vec3 sun_s = nextgen_direct_sun_light(
 				V_w, N_w, L_w, v_world.xz, ROUGHNESS, dist, lake,
 				w_str,
-				style_nextgen_glitter, style_nextgen_polarizer, cam_up,
+				s_glitter, s_polarizer, cam_up,
 				vec3(n_var, n_var, 0.0), vec2(px_m, 0.0), vec2(0.0, px_m),
 				wind_dir, TIME
 			);

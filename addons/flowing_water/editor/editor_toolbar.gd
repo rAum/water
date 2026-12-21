@@ -188,8 +188,15 @@ func _manager() -> Node:
 
 func _open_popup() -> void:
 	_sync_from_manager()
+	_popup.reset_size()
 	var rect: Rect2 = _btn.get_screen_rect()
-	_popup.position = Vector2i(int(rect.position.x), int(rect.end.y + 4))
+	var pos := Vector2i(int(rect.position.x), int(rect.end.y + 4))
+	var screen_rect := DisplayServer.screen_get_usable_rect(DisplayServer.window_get_current_screen())
+	var pop_sz := _popup.size
+	if pop_sz.x > 0 and pop_sz.y > 0 and screen_rect.size.x > 0 and screen_rect.size.y > 0:
+		pos.x = clampi(pos.x, screen_rect.position.x, maxi(screen_rect.position.x, screen_rect.end.x - pop_sz.x))
+		pos.y = clampi(pos.y, screen_rect.position.y, maxi(screen_rect.position.y, screen_rect.end.y - pop_sz.y))
+	_popup.position = pos
 	_popup.popup()
 
 
@@ -208,6 +215,13 @@ func _sync_from_manager() -> void:
 		_rain_val.text = "%.2f" % float(mgr.rain_ripples)
 		if "editor_mirror_preview" in mgr:
 			_mirror_chk.button_pressed = bool(mgr.editor_mirror_preview)
+		var bodies = mgr.get("_bodies")
+		if bodies is Array:
+			for b in bodies:
+				if is_instance_valid(b) and "debug_view" in b:
+					var dv: int = clampi(int(b.get("debug_view")), 0, _debug_opt.item_count - 1)
+					_debug_opt.select(dv)
+					break
 	_syncing = false
 
 
