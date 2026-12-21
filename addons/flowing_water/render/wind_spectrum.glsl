@@ -9,9 +9,9 @@
 // capillary dispersion).
 //
 // Outputs:
-//   out_height (r16f):    long-band surface height h0 (metres) over L0 = 26.4 m
+//   out_height (r16f):    long-band surface height h0 (metres) over L0 = 24.0 m
 //   out_slopes (rgba16f): rg = 0.5 + 1.1 * dh0/dx,z (2.2x physical slope * 0.5)
-//                         ba = 0.5 + 1.1 * dh1/dx,z over L1 = 5.82 m
+//                         ba = 0.5 + 1.1 * dh1/dx,z over L1 = 4.2 m (with mip chain)
 //
 // All modes live on integer lattice frequencies of their band period, so both
 // textures tile seamlessly with zero border seams.

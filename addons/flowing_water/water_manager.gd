@@ -204,6 +204,7 @@ var _rain: WaterRain
 var _junctions: Array[Node3D] = []
 var _ripples: RippleSim
 var _wind_spec: WaterWindSpectrum
+var _planar_mirror: WaterPlanarMirror
 var _splash: FlowingWaterSplash
 var _player_pos := Vector3.ZERO
 var _has_focus_pos := false
@@ -273,6 +274,8 @@ func _ready() -> void:
 	_wind_spec = WaterWindSpectrum.new()
 	add_child(_wind_spec)
 	_wind_spec.configure(p["wind_grid"])
+	_planar_mirror = WaterPlanarMirror.new()
+	add_child(_planar_mirror)
 	_precompile_shaders()
 
 
@@ -332,6 +335,9 @@ func _process(delta: float) -> void:
 	_publish_sun_and_vortex(delta)
 	if not Engine.is_editor_hint():
 		_update_underwater(delta)
+		if _planar_mirror != null:
+			var mcam := get_viewport().get_camera_3d() if get_viewport() != null else null
+			_planar_mirror.update_mirror(mcam, _bodies, _junctions, quality, _camera_under)
 		if _rain != null:
 			_rain.follow(get_viewport().get_camera_3d() if get_viewport() != null else null,
 				_camera_under, get_wind(_player_pos), delta)
@@ -351,6 +357,8 @@ func register_body(body: Node3D) -> void:
 
 
 func unregister_body(body: Node3D) -> void:
+	if _planar_mirror != null:
+		_planar_mirror.restore_body(body)
 	_bodies.erase(body)
 	_body_loaded.erase(body)
 	invalidate_map()
@@ -1420,6 +1428,9 @@ const SHADER_GLOBALS := {
 	"flowing_water_sun_color": ["vec3", Vector3(1.0, 0.96, 0.90)],
 	"flowing_water_vortex_pos": ["vec4", Vector4(0.0, 0.0, 0.0, 1.0)],
 	"flowing_water_vortex_params": ["vec4", Vector4(0.0, 0.0, 14.0, 3.3)],
+	"flowing_water_mirror_tex": ["sampler2D", ""],
+	"flowing_water_mirror_plane": ["vec4", Vector4(0.0, 0.0, 0.0, 0.0)],
+	"flowing_water_mirror_cam_pos": ["vec3", Vector3(0.0, -1e5, 0.0)],
 }
 
 

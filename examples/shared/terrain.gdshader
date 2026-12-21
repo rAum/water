@@ -53,6 +53,9 @@ vec3 untiled(sampler2D tex, vec2 uv, float big, float mixer) {
 }
 
 void fragment() {
+	if (water_should_mirror_clip(v_wp, CAMERA_POSITION_WORLD)) {
+		discard;
+	}
 	vec4 nz_l = texture(flowing_water_noise, v_wp.xz * 0.021);
 	vec4 nz_m = texture(flowing_water_noise, v_wp.xz * 0.17);
 	float mixer = smoothstep(0.35, 0.65, nz_l.b);

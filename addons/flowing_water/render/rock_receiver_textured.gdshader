@@ -23,6 +23,9 @@ void vertex() {
 }
 
 void fragment() {
+	if (water_should_mirror_clip(v_world_pos, CAMERA_POSITION_WORLD)) {
+		discard;
+	}
 	vec3 albedo = texture(albedo_map, UV).rgb * tint;
 	float rough = texture(roughness_map, UV).g;
 	float w_depth;

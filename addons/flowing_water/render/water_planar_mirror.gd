@@ -1,0 +1,264 @@
+# SPDX-FileCopyrightText: 2026 Piotr Gródek and the Flowing Water contributors
+# SPDX-License-Identifier: Apache-2.0
+
+@tool
+class_name WaterPlanarMirror
+extends Node
+## Half-resolution linear-HDR planar reflection pass for SIERRA water.
+## Active ONLY when at least one visible registered body uses Variant.SIERRA,
+## quality >= MEDIUM, the camera is above water, and a flat pond/lake or gentle
+## river plane lies within range. Zero GPU cost for non-SIERRA scenes.
+
+const MIRROR_WATER_LAYER := 1 << 19 # layer 20: visible to main_cam, hidden from mirror_cam
+const MIN_WIDTH := 320
+const MAX_WIDTH := 960
+const MAX_POND_DIST := 120.0
+const MAX_RIVER_DIST := 65.0
+const MAX_RIVER_SLOPE := 0.25 # max |dy| over 6 m sample span (gentle meandering rivers only)
+
+var _vp: SubViewport
+var _cam: Camera3D
+var _mirror_env: Environment
+var _src_env: Environment
+var _active := false
+var _last_plane_y := 0.0
+var _water_meshes: Array[MeshInstance3D] = []
+
+static var _fallback_tex: ImageTexture
+
+
+func _ready() -> void:
+	_publish_inactive()
+
+
+func _ensure_viewport() -> void:
+	if _vp != null:
+		return
+	_vp = SubViewport.new()
+	_vp.name = "SierraMirrorViewport"
+	_vp.use_hdr_2d = true
+	_vp.msaa_3d = Viewport.MSAA_DISABLED
+	_vp.screen_space_aa = Viewport.SCREEN_SPACE_AA_DISABLED
+	_vp.positional_shadow_atlas_size = 0
+	_vp.render_target_update_mode = SubViewport.UPDATE_DISABLED
+	_vp.size = Vector2i(640, 360)
+	add_child(_vp)
+
+	_cam = Camera3D.new()
+	_cam.name = "SierraMirrorCamera"
+	_cam.current = true
+	_vp.add_child(_cam)
+
+
+func update_mirror(
+	main_cam: Camera3D,
+	bodies: Array[Node3D],
+	junctions: Array[Node3D],
+	quality: int,
+	camera_under: bool
+) -> void:
+	if Engine.is_editor_hint() or main_cam == null or not is_instance_valid(main_cam) \
+			or camera_under or quality < 2 \
+			or (main_cam.cull_mask & MIRROR_WATER_LAYER) == 0 \
+			or DisplayServer.get_name() == "headless":
+		deactivate()
+		return
+
+	var plane_info := _pick_reflection_plane(main_cam, bodies)
+	if not bool(plane_info["valid"]):
+		deactivate()
+		return
+
+	var plane_y: float = float(plane_info["y"])
+	if main_cam.global_position.y <= plane_y + 0.08:
+		deactivate()
+		return
+
+	_ensure_viewport()
+	_active = true
+	_last_plane_y = plane_y
+
+	# Hide water meshes from mirror_cam while keeping them visible to main_cam
+	_tag_water_meshes(bodies, junctions)
+
+	# Match main viewport aspect at half resolution (clamped 320..960 wide)
+	var main_vp := main_cam.get_viewport()
+	var win_sz := Vector2i(1280, 720)
+	if main_vp != null:
+		var r := main_vp.get_visible_rect().size
+		if r.x > 8.0 and r.y > 8.0:
+			win_sz = Vector2i(int(r.x), int(r.y))
+	var mw := clampi(win_sz.x / 2, MIN_WIDTH, MAX_WIDTH)
+	var mh := maxi(180, int(round(float(mw) * float(win_sz.y) / maxf(float(win_sz.x), 1.0))))
+	if _vp.size != Vector2i(mw, mh):
+		_vp.size = Vector2i(mw, mh)
+
+	# Build exact +1 determinant mirrored camera transform across y = plane_y
+	var xf := main_cam.global_transform
+	var pos_m := Vector3(xf.origin.x, 2.0 * plane_y - xf.origin.y, xf.origin.z)
+	var bx := Vector3(xf.basis.x.x, -xf.basis.x.y, xf.basis.x.z)
+	var by := Vector3(-xf.basis.y.x, xf.basis.y.y, -xf.basis.y.z)
+	var bz := Vector3(xf.basis.z.x, -xf.basis.z.y, xf.basis.z.z)
+	_cam.global_transform = Transform3D(Basis(bx, by, bz).orthonormalized(), pos_m)
+
+	_cam.fov = main_cam.fov
+	_cam.near = main_cam.near
+	_cam.far = main_cam.far
+	_cam.keep_aspect = main_cam.keep_aspect
+	_cam.projection = main_cam.projection
+	if _cam.projection == Camera3D.PROJECTION_ORTHOGONAL:
+		_cam.size = main_cam.size
+	_cam.cull_mask = main_cam.cull_mask & ~MIRROR_WATER_LAYER
+
+	# Clone environment without tonemapping / expensive screen-space FX so the
+	# HDR reflection viewport outputs clean linear HDR light.
+	var world := main_cam.get_world_3d()
+	if world != null and world.environment != null:
+		if _src_env != world.environment or _mirror_env == null:
+			_src_env = world.environment
+			_mirror_env = world.environment.duplicate() as Environment
+			_mirror_env.tonemap_mode = Environment.TONE_MAPPER_LINEAR
+			_mirror_env.glow_enabled = false
+			_mirror_env.ssao_enabled = false
+			_mirror_env.ssil_enabled = false
+			_mirror_env.sdfgi_enabled = false
+			_mirror_env.volumetric_fog_enabled = false
+		_cam.environment = _mirror_env
+	else:
+		_cam.environment = null
+
+	_vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	RenderingServer.global_shader_parameter_set("flowing_water_mirror_tex", _vp.get_texture())
+	RenderingServer.global_shader_parameter_set("flowing_water_mirror_plane", Vector4(0.0, plane_y, 0.0, 1.0))
+	RenderingServer.global_shader_parameter_set("flowing_water_mirror_cam_pos", pos_m)
+
+
+func deactivate() -> void:
+	if _vp != null:
+		_vp.render_target_update_mode = SubViewport.UPDATE_DISABLED
+	if _active or not _water_meshes.is_empty():
+		_restore_water_meshes()
+		_active = false
+	_publish_inactive()
+
+
+func restore_body(body: Node3D) -> void:
+	if body == null or not is_instance_valid(body):
+		return
+	for ch in body.get_children(true):
+		if ch is MeshInstance3D:
+			var mi := ch as MeshInstance3D
+			if mi.layers == MIRROR_WATER_LAYER:
+				mi.layers = 1
+			_water_meshes.erase(mi)
+
+
+func _tag_water_meshes(bodies: Array[Node3D], junctions: Array[Node3D]) -> void:
+	var kept: Array[MeshInstance3D] = []
+	for group in [bodies, junctions]:
+		for body in group:
+			if body == null or not is_instance_valid(body):
+				continue
+			for ch in body.get_children(true):
+				if ch is MeshInstance3D:
+					var mi := ch as MeshInstance3D
+					if mi.layers != MIRROR_WATER_LAYER:
+						mi.layers = MIRROR_WATER_LAYER
+					kept.append(mi)
+	# Restore any previously tagged mesh that left the registry
+	for old in _water_meshes:
+		if is_instance_valid(old) and not kept.has(old) and old.layers == MIRROR_WATER_LAYER:
+			old.layers = 1
+	_water_meshes = kept
+
+
+func _restore_water_meshes() -> void:
+	for mi in _water_meshes:
+		if is_instance_valid(mi) and mi.layers == MIRROR_WATER_LAYER:
+			mi.layers = 1
+	_water_meshes.clear()
+
+
+func _pick_reflection_plane(main_cam: Camera3D, bodies: Array[Node3D]) -> Dictionary:
+	var cam_pos := main_cam.global_position
+	var cam_fwd := -main_cam.global_basis.z
+	var look_pt := cam_pos + Vector3(cam_fwd.x, 0.0, cam_fwd.z).normalized() * 8.0
+
+	var best_pond_y := 0.0
+	var best_pond_d2 := MAX_POND_DIST * MAX_POND_DIST
+	var found_pond := false
+
+	for b in bodies:
+		if not is_instance_valid(b) or not b.is_visible_in_tree():
+			continue
+		if not (b is WaterPond):
+			continue
+		var st: WaterStyle = b.get("style")
+		if st == null or st.shader_variant != WaterStyle.Variant.SIERRA:
+			continue
+		var d2 := b.global_position.distance_squared_to(cam_pos)
+		if d2 < best_pond_d2:
+			best_pond_d2 = d2
+			best_pond_y = b.global_position.y
+			found_pond = true
+
+	if found_pond:
+		return {"valid": true, "y": best_pond_y}
+
+	# Otherwise check gentle meandering SIERRA rivers near the camera's view point
+	var best_river_y := 0.0
+	var best_river_d2 := MAX_RIVER_DIST * MAX_RIVER_DIST
+	var found_river := false
+
+	for b in bodies:
+		if not is_instance_valid(b) or not b.is_visible_in_tree():
+			continue
+		if not (b is WaterRiver):
+			continue
+		var st: WaterStyle = b.get("style")
+		if st == null or st.shader_variant != WaterStyle.Variant.SIERRA:
+			continue
+		var rv := b as WaterRiver
+		if rv.curve == null or rv.curve.get_baked_length() < 1.0:
+			continue
+		var local_look := rv.to_local(look_pt)
+		var s := rv.curve.get_closest_offset(local_look)
+		var total_len := rv.curve.get_baked_length()
+		var f0 := rv.frame_at(s)
+		var p0: Vector3 = rv.global_transform * (f0["pos"] as Vector3)
+		var d2 := Vector2(p0.x - cam_pos.x, p0.z - cam_pos.z).length_squared()
+		if d2 > best_river_d2:
+			continue
+		# Check local slope over a 6 m span around the focus point
+		var f_a := rv.frame_at(clampf(s - 3.0, 0.0, total_len))
+		var f_b := rv.frame_at(clampf(s + 3.0, 0.0, total_len))
+		var pa: Vector3 = rv.global_transform * (f_a["pos"] as Vector3)
+		var pb: Vector3 = rv.global_transform * (f_b["pos"] as Vector3)
+		var dy := absf(pa.y - pb.y)
+		if dy <= MAX_RIVER_SLOPE:
+			best_river_d2 = d2
+			best_river_y = p0.y
+			found_river = true
+
+	if found_river:
+		return {"valid": true, "y": best_river_y}
+
+	return {"valid": false, "y": 0.0}
+
+
+static func _get_fallback_tex() -> ImageTexture:
+	if _fallback_tex == null:
+		var img := Image.create_empty(4, 4, false, Image.FORMAT_RGBAH)
+		img.fill(Color(0.0, 0.0, 0.0, 0.0))
+		_fallback_tex = ImageTexture.create_from_image(img)
+	return _fallback_tex
+
+
+func _publish_inactive() -> void:
+	RenderingServer.global_shader_parameter_set("flowing_water_mirror_tex", _get_fallback_tex())
+	RenderingServer.global_shader_parameter_set("flowing_water_mirror_plane", Vector4(0.0, 0.0, 0.0, 0.0))
+	RenderingServer.global_shader_parameter_set("flowing_water_mirror_cam_pos", Vector3(0.0, -1e5, 0.0))
+
+
+func _exit_tree() -> void:
+	deactivate()

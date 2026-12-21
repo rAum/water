@@ -29,6 +29,9 @@ void vertex() {
 }
 
 void fragment() {
+	if (water_should_mirror_clip(v_world_pos, CAMERA_POSITION_WORLD)) {
+		discard;
+	}
 	// triplanar-lite: blend a top and a side projection by the normal
 	float top = smoothstep(0.35, 0.75, abs(v_world_normal.y));
 	vec2 uv_top = v_world_pos.xz;

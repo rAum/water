@@ -27,6 +27,8 @@ global uniform vec4 flowing_water_map_focus;  // xy camera xz, z fade start, w f
 global uniform sampler2D flowing_water_noise : filter_linear_mipmap_anisotropic, repeat_enable;
 global uniform float flowing_water_caustics;
 global uniform float flowing_water_wetness;   // WaterManager.rain_wetness
+global uniform vec4 flowing_water_mirror_plane;
+global uniform vec3 flowing_water_mirror_cam_pos;
 
 // What wet ground keeps of its albedo: in the wet band, and soaked by rain.
 #if CURRENT_RENDERER == RENDERER_COMPATIBILITY
@@ -83,6 +85,16 @@ float water_rain_wet(vec3 world_pos, inout vec3 albedo) {
 	float hollow = texture(flowing_water_noise, world_pos.xz * 0.23).b;
 	albedo *= mix(1.0, WATER_RAIN_DARK, flowing_water_wetness);
 	return flowing_water_wetness * mix(0.35, 0.9, smoothstep(0.35, 0.65, hollow));
+}
+
+// Returns true if a fragment lies below the active planar mirror water plane
+// when rendering from the mirrored reflection camera.
+bool water_should_mirror_clip(vec3 world_pos, vec3 cam_pos_world) {
+	if (flowing_water_mirror_plane.w > 0.5 && world_pos.y < flowing_water_mirror_plane.y - 0.02) {
+		vec3 dm = cam_pos_world - flowing_water_mirror_cam_pos;
+		return dot(dm, dm) < 0.0025;
+	}
+	return false;
 }
 
 // Darkens the albedo in the wet band (up to 0.3 m above the waterline), under
