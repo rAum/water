@@ -90,6 +90,25 @@ and run the [waterfall gallery](experiments/waterfalls/README.md).
   river telemetry, scale warnings and 1-click **Stream / River / Great River**
   presets (`bake_row_step`, `chunk_length`, `max_bake_depth`).
 
+<table>
+  <tr>
+    <td><img src="docs/images/clip_nextgen_stream.gif" alt="NEXTGEN mountain rapids rushing past boulders with rolling waves, Snell refraction and Jacobian caustics" width="320"></td>
+    <td><img src="docs/images/clip_nextgen_great_river.gif" alt="5 km Great River reach with shallow gravel bars, sun glitter and planar tree reflections" width="320"></td>
+  </tr>
+  <tr>
+    <td align="center">NEXTGEN mountain rapids: rolling waves, Snell refraction and Jacobian caustics</td>
+    <td align="center">5 km Great River: shallow gravel bars, sun glitter and planar tree reflections</td>
+  </tr>
+  <tr>
+    <td><img src="docs/images/clip_nextgen_gorge.gif" alt="30 m deep canyon gorge showing Beer-Lambert depth optics and rippling planar mirror reflections" width="320"></td>
+    <td><img src="docs/images/clip_nextgen_vortex.gif" alt="Alpine lake with spectral wind swells and an active WaterVortex whirlpool pulling floating logs" width="320"></td>
+  </tr>
+  <tr>
+    <td align="center">30 m deep canyon gorge: Beer-Lambert depth optics and rippling planar mirror</td>
+    <td align="center">Alpine lake &amp; WaterVortex: spectral wind swells and live whirlpool pulling logs</td>
+  </tr>
+</table>
+
 ## Install
 
 1. Copy [`addons/flowing_water/`](addons/flowing_water) into your project's
