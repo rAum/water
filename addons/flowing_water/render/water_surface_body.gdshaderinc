@@ -772,6 +772,20 @@ void fragment() {
 		foam = max(foam, in_foam);
 		cover = max(cover, in_cover * 0.8);
 	}
+#ifdef NEXTGEN
+	// Gentle lapping waterline fringe along wide calm riverbanks
+	if (!lake && speed < 1.35 && baked_depth < 0.28 && s_shore_foam > 0.01) {
+		float r_lap_ph = textureLod(noise_tex, v_world.xz * 0.11 + TIME * wind_dir * 0.012, 0.0).b;
+		float r_lap = 0.5 + 0.5 * sin(TIME * 1.15 + r_lap_ph * 13.0);
+		float r_reach = mix(0.06, 0.22, r_lap * r_lap);
+		float r_fringe = (1.0 - smoothstep(r_reach * 0.28, r_reach, baked_depth)) * mix(0.55, 1.0, r_lap);
+		float r_shore_cv = r_fringe * s_shore_foam * 0.65 * smoothstep(1.35, 0.25, speed) * (1.0 - fall);
+		float r_lace = clamp((pattern - 0.5) * 2.2 + 0.5, 0.0, 1.0);
+		float r_shore_f = FOAM_COVER(r_lace, r_shore_cv) * step(0.001, r_shore_cv) * smoothstep(0.006, 0.035, baked_depth);
+		foam = max(foam, r_shore_f);
+		cover = max(cover, r_shore_cv * 0.72);
+	}
+#endif
 #ifdef STYLIZED
 	// foam line along shores and around rocks
 	if (s_shoreline > 0.001) {
@@ -900,7 +914,7 @@ void fragment() {
 			mat2 rsp_r52 = mat2(vec2(0.616, 0.788), vec2(-0.788, 0.616));
 			float rcap_w = 1.0 - smoothstep(14.0, 38.0, cam_d);
 			vec2 rsp2 = transpose(rsp_r52) * (texture(flowing_water_wind_map, (rsp_r52 * v_world.xz) / 1.15 + vec2(0.19, 0.53)).ba - 0.5) * rcap_w;
-			vec2 rg = (rsp0 + (rsp1 * 0.36 + rsp1b * 0.28 + rsp2 * 0.28) * r_dist_n) * r_gust * r_macro * s_ww_detail * r_wind * 0.72;
+			vec2 rg = (rsp0 + (rsp1 * 0.44 + rsp1b * 0.34 + rsp2 * 0.32) * r_dist_n) * r_gust * r_macro * s_ww_detail * r_wind * 0.72;
 			vec3 rgw = vec3(rg.x, 0.0, rg.y);
 			sl += vec2(dot(rgw, v_side), dot(rgw, v_tan));
 		}
@@ -1622,10 +1636,14 @@ void fragment() {
 			if (plane_match > 0.02) {
 				vec2 edge_d = smoothstep(vec2(0.0), vec2(0.08), SCREEN_UV)
 					* (1.0 - smoothstep(vec2(0.92), vec2(1.0), SCREEN_UV));
-				vec2 m_dist = clamp(vec2(sl_m.x, sl_m.y) * mix(0.018, 0.006, smoothstep(4.0, 60.0, dist)),
-					vec2(-0.045), vec2(0.045)) * edge_d;
+				vec3 n_mir_w = normalize(v_norm0 - v_side * sl_m.x - v_tan * sl_m.y);
+				vec3 dn_v = (VIEW_MATRIX * vec4(n_mir_w - v_norm0, 0.0)).xyz;
+				float shore_damp = smoothstep(0.04, 0.55, baked_depth);
+				float dist_damp = mix(1.0, 0.35, smoothstep(8.0, 80.0, dist));
+				vec2 m_dist = vec2(dn_v.x * 0.026, dn_v.y * 0.058) * shore_damp * dist_damp * edge_d;
+				m_dist = clamp(m_dist, vec2(-0.035, -0.065), vec2(0.035, 0.065));
 				vec2 m_uv = vec2(SCREEN_UV.x, 1.0 - SCREEN_UV.y) + m_dist;
-				refl_rgb = nextgen_sample_mirror(m_uv, rough);
+				refl_rgb = nextgen_sample_mirror(m_uv, rough, dist);
 				refl_hit = plane_match;
 			}
 #ifdef SSR
@@ -1666,7 +1684,7 @@ void light() {
 	DIFFUSE_LIGHT += (vec3(ndl) + BACKLIGHT * back_l) * ATTENUATION * LIGHT_COLOR / 3.14159265;
 
 	float spec_v = SPECULAR_AMOUNT * 0.5;
-	if (spec_v > 0.0005 && ndl > 0.0001) {
+	if ((spec_v > 0.00005 || ROUGHNESS < 0.85) && ndl > 0.0001) {
 		float water_smooth = 1.0 - smoothstep(0.45, 0.82, ROUGHNESS);
 		vec3 L_w = normalize((INV_VIEW_MATRIX * vec4(LIGHT, 0.0)).xyz);
 		vec3 V_w = normalize((INV_VIEW_MATRIX * vec4(VIEW, 0.0)).xyz);

@@ -151,6 +151,11 @@ const FILL_REACH := 4.0
 	set(v):
 		max_bake_depth = maxf(v, 4.0)
 		_mark_dirty()
+## Metres of river per mesh chunk (default 40 m; raise to ~100 m on kilometre-scale rivers to reduce draw calls).
+@export_range(20.0, 200.0, 10.0) var chunk_length := CHUNK_LENGTH:
+	set(v):
+		chunk_length = maxf(v, 10.0)
+		_mark_dirty()
 ## When snapping to terrain, the surface sits this high above the bed.
 @export var snap_surface_height := 0.3
 @export_range(0, 3) var debug_view := 0:
@@ -609,7 +614,7 @@ func rebuild_mesh() -> void:
 		var is_plain := plain[chunk_start] == 1 and plain[chunk_end] == 1
 		var seg_start := _segment_of(row_s[chunk_start])
 		var seg_end_s := float(seg_start + 1) * SEGMENT_LENGTH
-		while chunk_end < row_s.size() - 1 and row_s[chunk_end] - row_s[chunk_start] < CHUNK_LENGTH:
+		while chunk_end < row_s.size() - 1 and row_s[chunk_end] - row_s[chunk_start] < _chunk_length():
 			if row_s[chunk_end] >= seg_end_s - 0.001:
 				break
 			if plain[chunk_end + 1] == 0 if is_plain else plain[chunk_end] == 1:
@@ -1455,8 +1460,12 @@ const _MESH_SIGNATURE_SKIP: Array[StringName] = [&"style", &"debug_view", &"bake
 ## Hash of everything a chunk of the mesh is built from, except the colliders
 ## around it: the curve, every stored property of the river (one added later
 ## counts without being listed here), and which bake it is.
+func _chunk_length() -> float:
+	return maxf(chunk_length, 10.0)
+
+
 func _mesh_signature() -> int:
-	var parts := [MESH_CACHE_VERSION, CHUNK_LENGTH, _row_step(), MARGIN, SEGMENT_LENGTH,
+	var parts := [MESH_CACHE_VERSION, _chunk_length(), _row_step(), MARGIN, SEGMENT_LENGTH,
 		MESH_STEP_FLAT, MESH_STEP_STEEP, MESH_STEP_FALL, STEEP_SLOPE, LOD_STRIDES, LOD_ERROR_FLOOR]
 	if curve != null:
 		parts.append_array([curve.bake_interval, curve.closed, curve.up_vector_enabled, curve.point_count])

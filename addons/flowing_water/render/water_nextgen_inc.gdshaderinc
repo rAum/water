@@ -539,7 +539,7 @@ vec3 nextgen_direct_sun_light(
 	float f_hv = 0.0204 + 0.9796 * pow(1.0 - hv, 5.0);
 
 	float variance = (lake ? 0.04 : 0.075) * (n_var_v.x + n_var_v.y);
-	float a = 0.012 + 0.022 * rough + 0.024 * smoothstep(8.0, 55.0, dist);
+	float a = 0.0065 + 0.015 * rough + 0.012 * smoothstep(12.0, 85.0, dist);
 	float aa = a * a + min(0.004, variance);
 
 	float ratio = 1.0 + (lake ? 0.30 : 0.14) * min(1.0, wind_strength) * (1.0 - rough);
@@ -550,7 +550,7 @@ vec3 nextgen_direct_sun_light(
 	float dn = along2 / ratio + (residual - along2) * ratio + nh * nh * aa;
 	float D = aa / max(1e-5, 3.14159265 * dn * dn);
 	float mask = smoothstep(0.001, 0.09, nl) * smoothstep(0.0, 0.047, nv);
-	float spec_disk = min(8.0, D * f_hv * (lake ? 0.22 : 0.24) / max(0.22, nv)) * mask;
+	float spec_disk = min(2.8, D * f_hv * (lake ? 0.18 : 0.20) / max(0.24, nv)) * mask;
 
 	// Mipmapped capillary micro-facet wind glitter flashes
 	float flashes = 0.0;
@@ -564,13 +564,13 @@ vec3 nextgen_direct_sun_light(
 		vec3 facet = normalize(N + vec3(slope.x, 0.0, slope.y));
 		float align = clamp(dot(facet, H), 0.0, 1.0);
 		float area = abs(px_x.x * px_z.y - px_x.y * px_z.x);
-		float fvar = 0.0013;
+		float fvar = 0.00055;
 		float aa2 = fvar * 1.65 + min(0.008, area * 0.75);
 		float spot = aa2 / (aa2 + max(0.0, 1.0 - align * align));
 		float exposed = smoothstep(0.02, 0.16, dot(facet, L)) * smoothstep(0.04, 0.18, dot(facet, V));
-		float energy = fvar * 0.85 * min(10.0, 72.0 * f_hv);
+		float energy = fvar * 1.10 * min(7.5, 58.0 * f_hv);
 		float dist_w = 1.0 - smoothstep(120.0, 800.0, dist);
-		flashes = activity * exposed * (energy / aa2 * spot * spot) * dist_w * 0.65;
+		flashes = min(3.2, activity * exposed * (energy / aa2 * spot * spot * spot) * dist_w * 0.48);
 	}
 
 	// Low-sun warm horizon arc reflection
@@ -580,10 +580,10 @@ vec3 nextgen_direct_sun_light(
 		float phi = clamp(dot(normalize(R.xz + vec2(1e-5)), normalize(L.xz + vec2(1e-5))), 0.0, 1.0);
 		float elev = R.y - 0.61 * L.y;
 		float arc = exp2(log2(max(1e-5, phi)) * 22.0 - 1.4427 * elev * elev * 38.0);
-		haze = arc * (0.12 + 0.45 * f_hv) * spread * smoothstep(-0.05, 0.18, R.y) * 0.55;
+		haze = arc * (0.12 + 0.45 * f_hv) * spread * smoothstep(-0.05, 0.18, R.y) * 0.16;
 	}
 
-	float total = spec_disk * 0.48 + flashes * glitter_scale + haze * glitter_scale * 0.55;
+	float total = spec_disk * 0.42 + flashes * glitter_scale + haze * glitter_scale * 0.35;
 	if (polarizer > 0.01) {
 		vec3 up = cam_up;
 		float up_view = dot(V, up);
@@ -625,8 +625,8 @@ vec3 nextgen_close_foam_stack(
 	return mix(foam_col, shaded, close_w);
 }
 
-// Soft 5-tap planar mirror lookup (handles non-mipmapped ViewportTexture + rough water)
-vec3 nextgen_sample_mirror(vec2 uv, float rough) {
+// Soft 5-tap planar mirror lookup for rough water; cheap 2-tap anti-shimmer at distance
+vec3 nextgen_sample_mirror(vec2 uv, float rough, float dist) {
 	vec2 c_uv = clamp(uv, vec2(0.002), vec2(0.998));
 	vec3 col = texture(flowing_water_mirror_tex, c_uv).rgb;
 	if (rough > 0.14) {
@@ -636,6 +636,9 @@ vec3 nextgen_sample_mirror(vec2 uv, float rough) {
 			+ texture(flowing_water_mirror_tex, clamp(c_uv - vec2(b, 0.0), vec2(0.002), vec2(0.998))).rgb * 0.15
 			+ texture(flowing_water_mirror_tex, clamp(c_uv + vec2(0.0, b * 1.4), vec2(0.002), vec2(0.998))).rgb * 0.15
 			+ texture(flowing_water_mirror_tex, clamp(c_uv - vec2(0.0, b * 1.4), vec2(0.002), vec2(0.998))).rgb * 0.15;
+	} else if (dist > 45.0) {
+		float b = smoothstep(45.0, 150.0, dist) * 0.0014;
+		col = col * 0.5 + texture(flowing_water_mirror_tex, clamp(c_uv + vec2(b, b * 1.3), vec2(0.002), vec2(0.998))).rgb * 0.5;
 	}
 	return col;
 }

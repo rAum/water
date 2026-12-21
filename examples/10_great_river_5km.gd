@@ -177,6 +177,17 @@ func _build_scene() -> void:
 	we.name = "Environment"
 	var base_env: Environment = load("res://examples/shared/environment.tres")
 	var env := base_env.duplicate() as Environment
+	if env.sky != null:
+		env.sky = env.sky.duplicate() as Sky
+		if env.sky.sky_material is ProceduralSkyMaterial:
+			var sm := env.sky.sky_material.duplicate() as ProceduralSkyMaterial
+			sm.sun_angle_max = 3.5
+			sm.sun_curve = 0.06
+			env.sky.sky_material = sm
+	env.ssao_enabled = false
+	env.glow_intensity = 0.16
+	env.glow_bloom = 0.0
+	env.glow_hdr_threshold = 1.6
 	env.fog_enabled = true
 	env.fog_density = 0.00038
 	env.fog_aerial_perspective = 0.72
@@ -198,7 +209,11 @@ func _build_scene() -> void:
 	sun.light_angular_distance = 0.55
 	sun.shadow_enabled = true
 	sun.shadow_blur = 1.3
-	sun.directional_shadow_max_distance = 220.0
+	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
+	sun.directional_shadow_max_distance = 200.0
+	sun.directional_shadow_split_1 = 0.22
+	sun.directional_shadow_pancake_size = 120.0
+	sun.directional_shadow_blend_splits = true
 	add_child(sun)
 
 	var mgr := get_tree().root.get_node_or_null("WaterManager")
@@ -214,6 +229,7 @@ func _build_scene() -> void:
 	_river.cells_across = 48
 	_river.bake_row_step = 2.0
 	_river.max_bake_depth = 38.0
+	_river.chunk_length = 100.0
 	_river.fill_to_banks = false
 	_river.waterfall_threshold = 0.8
 	_river.eddies = 0.55
@@ -232,6 +248,7 @@ func _build_scene() -> void:
 	st.detail_at_rest = 0.42
 	st.detail_at_speed = 0.85
 	st.foam_amount = 0.75
+	st.shore_foam = 0.55
 	st.nextgen_glitter_strength = 1.15
 	st.nextgen_subsurface_scatter = 1.0
 	st.nextgen_roller_strength = 0.65
@@ -343,9 +360,9 @@ func _build_terrain(curve: Curve3D) -> void:
 				pos[k] = wp
 				uv[k] = Vector2(d * 0.08, s * 0.08)
 
-				# terrain.gdshader: keep pebbles strictly on bed/waterline, forest floor on hills
+				# terrain.gdshader: pebbles on bed/waterline, lush green meadow benches, pine-forest slopes
 				var bar := 1.0 - smoothstep(-1.5, 2.2, dy)
-				var forest := smoothstep(2.0, 10.0, dy)
+				var forest := smoothstep(14.0, 44.0, dy) * clampf(0.45 + 0.55 * sin(s * 0.013 + d * 0.029), 0.0, 1.0)
 				col[k] = Color(bar, 0.0, forest, 1.0)
 
 		for j in n_rows - 1:
@@ -426,7 +443,7 @@ func _build_landmarks(curve: Curve3D) -> void:
 	tree_buckets.resize(LANDMARK_CHUNKS)
 	for c in LANDMARK_CHUNKS:
 		tree_buckets[c] = [] as Array[Transform3D]
-	for _i in 1550:
+	for _i in 1150:
 		var s := rng.randf_range(0.0, total_len)
 		var f := _river.frame_at(s)
 		var hw := _half_width_at(s)
@@ -440,7 +457,7 @@ func _build_landmarks(curve: Curve3D) -> void:
 			continue
 		var c_pos: Vector3 = f["pos"]
 		var side: Vector3 = f["side"]
-		var sc := rng.randf_range(0.85, 1.95)
+		var sc := rng.randf_range(1.0, 2.25)
 		var b := Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3(sc, sc * rng.randf_range(0.9, 1.2), sc))
 		var ci := clampi(int(s / chunk_span), 0, LANDMARK_CHUNKS - 1)
 		(tree_buckets[ci] as Array[Transform3D]).append(
@@ -465,13 +482,13 @@ func _build_landmarks(curve: Curve3D) -> void:
 		t_mmi.multimesh = t_mm
 		t_mmi.material_override = tree_mat
 		t_mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
-		t_mmi.visibility_range_end = 1400.0
+		t_mmi.visibility_range_end = 1150.0
 		t_mmi.visibility_range_end_margin = 180.0
 		t_mmi.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
 		trees_root.add_child(t_mmi)
 
 	# Shore & canyon boulders split into 10 chunks, skipped in planar mirror pass (layer 19)
-	var rock_mesh: Mesh = load("res://examples/shared/rocks/rock_08.res")
+	var rock_mesh: Mesh = load("res://examples/shared/rock_0.res")
 	var rock_buckets: Array = []
 	rock_buckets.resize(LANDMARK_CHUNKS)
 	for c in LANDMARK_CHUNKS:
