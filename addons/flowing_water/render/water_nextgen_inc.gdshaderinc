@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Piotr Gródek and the Flowing Water contributors
 // SPDX-License-Identifier: Apache-2.0
 
-// SIERRA v2 water module (included only when #define SIERRA is set).
+// NEXTGEN v2 water module (included only when #define NEXTGEN is set).
 // Physically grounded alternative to FLOW_TEXTURES designed for all regimes:
 // shallow fast streams, boulder rapids, wide meandering/turbid rivers, and lakes.
 //   - 2-band directional spectral wind field (32+48 modes, capillary ripples + mipmaps)
@@ -16,7 +16,7 @@
 //   - Advected close-range 3D foam bubble relief (zero static world-space swimming)
 //   - Free-surface Euler pressure-balance whirlpool (WaterVortex)
 
-#ifdef SIERRA
+#ifdef NEXTGEN
 
 // --- globals published by WaterManager -------------------------------------
 global uniform sampler2D flowing_water_wind_map : filter_linear_mipmap, repeat_enable;
@@ -29,20 +29,20 @@ global uniform vec3 flowing_water_sun_color;
 global uniform vec4 flowing_water_vortex_pos;     // xy = eye xz, z = depth, w = radius
 global uniform vec4 flowing_water_vortex_params;  // x = strength, y = clock, z = outer_radius, w = spin/draw
 
-// --- per-style Sierra uniforms ---------------------------------------------
-uniform float style_sierra_roller = 1.0;
-uniform float style_sierra_glitter = 1.0;
-uniform float style_sierra_scatter = 1.0;
-uniform float style_sierra_polarizer = 0.0;
-uniform float style_sierra_swash = 1.0;
-uniform float style_sierra_close_foam = 1.0;
+// --- per-style Nextgen uniforms ---------------------------------------------
+uniform float style_nextgen_roller = 1.0;
+uniform float style_nextgen_glitter = 1.0;
+uniform float style_nextgen_scatter = 1.0;
+uniform float style_nextgen_polarizer = 0.0;
+uniform float style_nextgen_swash = 1.0;
+uniform float style_nextgen_close_foam = 1.0;
 
-uniform float style_b_sierra_roller = 1.0;
-uniform float style_b_sierra_glitter = 1.0;
-uniform float style_b_sierra_scatter = 1.0;
-uniform float style_b_sierra_polarizer = 0.0;
-uniform float style_b_sierra_swash = 1.0;
-uniform float style_b_sierra_close_foam = 1.0;
+uniform float style_b_nextgen_roller = 1.0;
+uniform float style_b_nextgen_glitter = 1.0;
+uniform float style_b_nextgen_scatter = 1.0;
+uniform float style_b_nextgen_polarizer = 0.0;
+uniform float style_b_nextgen_swash = 1.0;
+uniform float style_b_nextgen_close_foam = 1.0;
 
 // --- varyings --------------------------------------------------------------
 // Packed into a single vec4 to stay under Metal/Vulkan's 31-varying limit:
@@ -50,10 +50,10 @@ uniform float style_b_sierra_close_foam = 1.0;
 //   y = local wave lift for foam relief
 //   z = vortex weight (0..1)
 //   w = vortex spiral phase
-varying vec4 v_sierra;
+varying vec4 v_nextgen;
 
 // --- deterministic packet hash ---------------------------------------------
-vec4 sierra_packet_rand(float id) {
+vec4 nextgen_packet_rand(float id) {
 	float s = sin(id * 12.9898 + 78.233) * 43758.5453;
 	float r1 = fract(s);
 	float r2 = fract(sin(id * 39.3468 + 11.135) * 24634.6345);
@@ -64,7 +64,7 @@ vec4 sierra_packet_rand(float id) {
 
 // 6 staggered finite-duration rolling wave packets scaled for 0.25-0.5 m meshes.
 // Returns vec3(+dH/du, +dH/dv, height) in metric river coordinates.
-vec3 sierra_train(vec2 st, float swell, float t) {
+vec3 nextgen_train(vec2 st, float swell, float t) {
 	const float LIFE = 3.28;
 	const float PERIOD = LIFE / 6.0;
 	float base_id = floor(t / PERIOD);
@@ -74,7 +74,7 @@ vec3 sierra_train(vec2 st, float swell, float t) {
 		float age = t - id * PERIOD;
 		float env = sin(3.14159265 * age / LIFE);
 		env *= env;
-		vec4 h = sierra_packet_rand(id);
+		vec4 h = nextgen_packet_rand(id);
 		float sgn = mod(abs(id), 2.0) < 0.5 ? -1.0 : 1.0;
 		float kx = sgn * (0.38 + 1.05 * h.x);
 		float kz = 1.38 + 1.92 * h.y;
@@ -96,11 +96,11 @@ vec3 sierra_train(vec2 st, float swell, float t) {
 	return r;
 }
 
-float sierra_breaker_head(float crest, float live) {
+float nextgen_breaker_head(float crest, float live) {
 	return 0.12 * live * smoothstep(0.045, 0.16, crest) * crest * inversesqrt(1.0 + 5.76 * crest * crest);
 }
 
-vec2 sierra_roller_shift(vec2 slope, float live, vec2 flow, float crest) {
+vec2 nextgen_roller_shift(vec2 slope, float live, vec2 flow, float crest) {
 	vec2 orbit = 0.045 * live * slope * inversesqrt(1.0 + 3.72 * dot(slope, slope));
 	vec2 along = flow * inversesqrt(1.0 + dot(flow, flow));
 	float head = live * max(0.0, crest + 0.04);
@@ -109,7 +109,7 @@ vec2 sierra_roller_shift(vec2 slope, float live, vec2 flow, float crest) {
 }
 
 // 2-band spectral swell height and horizontal orbital shift (PERIOD_0 = 24.0 m).
-float sierra_spectral_swell(vec2 world_xz, float wind_strength, out vec2 orbit_xz, out vec2 long_slope) {
+float nextgen_spectral_swell(vec2 world_xz, float wind_strength, out vec2 orbit_xz, out vec2 long_slope) {
 	float h = textureLod(flowing_water_wind_height, world_xz / 24.0, 0.0).r;
 	vec2 tilt = textureLod(flowing_water_wind_map, world_xz / 24.0, 0.0).rg - 0.5;
 	orbit_xz = -0.10 * wind_strength * tilt;
@@ -118,7 +118,7 @@ float sierra_spectral_swell(vec2 world_xz, float wind_strength, out vec2 orbit_x
 }
 
 // Shoaling shoreward waves over shallow margins (depth < 0.85 m).
-vec3 sierra_shore_waves(vec2 world_xz, float depth, float t, vec2 wdir, float strength) {
+vec3 nextgen_shore_waves(vec2 world_xz, float depth, float t, vec2 wdir, float strength) {
 	float edge = 1.0 - smoothstep(0.18, 0.85, depth);
 	float wet = smoothstep(0.015, 0.08, depth);
 	if (edge * wet * strength <= 0.001) {
@@ -135,7 +135,7 @@ vec3 sierra_shore_waves(vec2 world_xz, float depth, float t, vec2 wdir, float st
 }
 
 // Free-surface Euler pressure-balance whirlpool (MODEL.md / vortex-flow.js).
-float sierra_vortex_height_raw(vec2 p, out float out_w, out float out_spiral) {
+float nextgen_vortex_height_raw(vec2 p, out float out_w, out float out_spiral) {
 	float f = flowing_water_vortex_params.x;
 	out_w = 0.0;
 	out_spiral = 0.0;
@@ -172,7 +172,7 @@ float sierra_vortex_height_raw(vec2 p, out float out_w, out float out_spiral) {
 	return env * (-depth * pressure + f * neck * (0.105 * swell + 0.024 * ridge) / (1.0 + 0.009 * d2));
 }
 
-float sierra_vortex_disp(vec2 p, out vec2 slope, out float out_w, out float out_spiral) {
+float nextgen_vortex_disp(vec2 p, out vec2 slope, out float out_w, out float out_spiral) {
 	slope = vec2(0.0);
 	float f = flowing_water_vortex_params.x;
 	if (f <= 0.0001) {
@@ -181,13 +181,13 @@ float sierra_vortex_disp(vec2 p, out vec2 slope, out float out_w, out float out_
 		return 0.0;
 	}
 	float e = 0.14;
-	float h = sierra_vortex_height_raw(p, out_w, out_spiral);
+	float h = nextgen_vortex_height_raw(p, out_w, out_spiral);
 	if (out_w <= 0.0005) {
 		return 0.0;
 	}
 	float dummy_w, dummy_s;
-	float hx = sierra_vortex_height_raw(p + vec2(e, 0.0), dummy_w, dummy_s);
-	float hz = sierra_vortex_height_raw(p + vec2(0.0, e), dummy_w, dummy_s);
+	float hx = nextgen_vortex_height_raw(p + vec2(e, 0.0), dummy_w, dummy_s);
+	float hz = nextgen_vortex_height_raw(p + vec2(0.0, e), dummy_w, dummy_s);
 	slope = clamp(vec2((hx - h) / e, (hz - h) / e), vec2(-2.2), vec2(2.2));
 	return h;
 }
@@ -196,7 +196,7 @@ float sierra_vortex_disp(vec2 p, out vec2 slope, out float out_w, out float out_
 
 // Exact unpolarized s/p dielectric Fresnel for air->water (n=1.333), with
 // optional polarizing lens analyser.
-float sierra_film_fresnel(vec3 V, vec3 N, float path, float polarizer, vec3 cam_up) {
+float nextgen_film_fresnel(vec3 V, vec3 N, float path, float polarizer, vec3 cam_up) {
 	float v = clamp(dot(V, N), 0.0, 1.0);
 	float t = sqrt(max(0.0, 0.43722 + 0.56278 * v * v));
 	float rs = (v - 1.333 * t) / max(v + 1.333 * t, 1e-4);
@@ -214,7 +214,7 @@ float sierra_film_fresnel(vec3 V, vec3 N, float path, float polarizer, vec3 cam_
 	return f * (0.45 + 0.55 * smoothstep(0.0, 0.13, path));
 }
 
-float sierra_available_refraction(vec2 uv, vec2 offset) {
+float nextgen_available_refraction(vec2 uv, vec2 offset) {
 	vec2 space = max(vec2(0.0001), 0.5 + (0.5 - uv) * sign(offset));
 	vec2 frac = abs(offset) / space;
 	float m = max(frac.x, frac.y) / 0.674;
@@ -224,7 +224,7 @@ float sierra_available_refraction(vec2 uv, vec2 offset) {
 #ifdef USE_DEPTH_BUFFER
 // Shallow-safe 3D Snell-refracted bed ray with 2-sample depth chord.
 // Keeps shallow pebbles razor-sharp while bending deep beds physically.
-vec4 sierra_bed_ray(
+vec4 nextgen_bed_ray(
 	vec2 screen_uv,
 	vec3 view_pos,
 	vec3 view_ray,
@@ -253,7 +253,7 @@ vec4 sierra_bed_ray(
 	}
 	vec2 uv_end = clip_end.xy / clip_end.w * 0.5 + 0.5;
 	vec2 to_bed = clamp(uv_end - screen_uv, vec2(-0.024), vec2(0.024));
-	float edge_mask = sierra_available_refraction(screen_uv, to_bed);
+	float edge_mask = nextgen_available_refraction(screen_uv, to_bed);
 	vec2 cand_uv = screen_uv + to_bed * edge_mask;
 
 	float d1_raw = texture(dtex, cand_uv).x;
@@ -284,11 +284,11 @@ vec4 sierra_bed_ray(
 
 // Receiver-space Jacobian caustics with subtle chromatic dispersion, driven by
 // flow_waves_tex in rivers and the mipmapped spectral wind map in lakes.
-vec2 sierra_focus_proj(vec2 n, vec2 r) {
+vec2 nextgen_focus_proj(vec2 n, vec2 r) {
 	return n + r * dot(n, r);
 }
 
-vec3 sierra_bed_focus(
+vec3 nextgen_bed_focus(
 	vec2 bed_xz,
 	float column,
 	vec2 flow,
@@ -373,8 +373,8 @@ vec3 sierra_bed_focus(
 	}
 
 	float power = (0.52 * travel + 0.12) / span;
-	vec2 a = power * sierra_focus_proj(gx, r);
-	vec2 b = power * sierra_focus_proj(gz, r);
+	vec2 a = power * nextgen_focus_proj(gx, r);
+	vec2 b = power * nextgen_focus_proj(gz, r);
 	vec2 N = 0.44 * n0;
 	a -= r * N.x;
 	b -= r * N.y;
@@ -394,7 +394,7 @@ vec3 sierra_bed_focus(
 // High-contrast two-segment Beer-Lambert optics: keeps clear streams crystal
 // clear, deep pools dark and saturated, and separates lit ALBEDO from refracted
 // bed EMISSION.
-void sierra_two_segment_optics(
+void nextgen_two_segment_optics(
 	vec3 absorption,
 	vec3 scatter_col,
 	vec3 sed_col,
@@ -449,7 +449,7 @@ void sierra_two_segment_optics(
 
 // Restrained, streak-modulated submerged aerated bubbles (zero milky wash).
 // Active only in dense churning pockets & plunge zones, tinted to the water.
-vec4 sierra_aerated_subsurface(
+vec4 nextgen_aerated_subsurface(
 	float aer,
 	float plunge,
 	float path,
@@ -481,7 +481,7 @@ vec4 sierra_aerated_subsurface(
 
 // Forward scattering through thin backlit breaking wave crests (fed into
 // BACKLIGHT so Godot automatically applies shadow maps in void light()).
-vec3 sierra_crest_light_through(
+vec3 nextgen_crest_light_through(
 	vec3 N,
 	vec3 V,
 	vec3 sun_dir,
@@ -501,7 +501,7 @@ vec3 sierra_crest_light_through(
 // Shadow-mapped anisotropic GGX solar disk + mipmapped wind micro-facet glitter
 // flashes + subtle warm low-sun horizon arc, called from void light().
 // Returns radiance factor to multiply by ATTENUATION * LIGHT_COLOR.
-vec3 sierra_direct_sun_light(
+vec3 nextgen_direct_sun_light(
 	vec3 V,
 	vec3 N,
 	vec3 L,
@@ -596,7 +596,7 @@ vec3 sierra_direct_sun_light(
 
 // Advected close-range 3D foam bubble relief (uses ONLY advected streaks,
 // zero static world-space reads so foam stays crisp and locked to flow).
-vec3 sierra_close_foam_stack(
+vec3 nextgen_close_foam_stack(
 	vec3 foam_col,
 	float cover,
 	float foam_thick,
@@ -623,7 +623,7 @@ vec3 sierra_close_foam_stack(
 }
 
 // Soft 5-tap planar mirror lookup (handles non-mipmapped ViewportTexture + rough water)
-vec3 sierra_sample_mirror(vec2 uv, float rough) {
+vec3 nextgen_sample_mirror(vec2 uv, float rough) {
 	vec2 c_uv = clamp(uv, vec2(0.002), vec2(0.998));
 	vec3 col = texture(flowing_water_mirror_tex, c_uv).rgb;
 	if (rough > 0.14) {

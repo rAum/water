@@ -625,7 +625,7 @@ func drawn_height(world_pos: Vector3, t: float) -> float:
 	if wind_ripples > 0.001 and mgr != null:
 		var ww_h := style.wind_wave_height if style != null else 0.015
 		var calm := 1.0 - clampf(speed / 0.6, 0.0, 1.0)
-		if style != null and style.shader_variant == WaterStyle.Variant.SIERRA and mgr.has_method("sample_spectral_height"):
+		if style != null and style.shader_variant == WaterStyle.Variant.NEXTGEN and mgr.has_method("sample_spectral_height"):
 			var sh: float = mgr.sample_spectral_height(m, t)
 			lift += sh * (ww_h / 0.015) * (wind_ripples / 0.4) * calm * shore * smoothstep(0.1, 0.5, depth)
 		else:

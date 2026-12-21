@@ -2,11 +2,11 @@
 # SPDX-License-Identifier: Apache-2.0
 
 extends Node3D
-## Runtime verification & benchmark for SIERRA vs FLOW_TEXTURES.
+## Runtime verification & benchmark for NEXTGEN vs FLOW_TEXTURES.
 ## Checks:
 ##   1. WaterWindSpectrum modes, sampling & GPU Texture2DRD creation
 ##   2. WaterVortex depression & velocity field (exact MODEL.md invariants)
-##   3. WaterRiver/WaterPond drawn_height() parity with SIERRA
+##   3. WaterRiver/WaterPond drawn_height() parity with NEXTGEN
 ##   4. Frame-time benchmark on 08_flow_textures (High & Deck presets)
 
 const BENCH_FRAMES := 90
@@ -74,7 +74,7 @@ func _run() -> void:
 	# 1. Check WaterWindSpectrum
 	var h0: float = mgr.sample_spectral_height(Vector2(2.0, 3.0), 1.0)
 	var h1: float = mgr.sample_spectral_height(Vector2(2.0, 3.0), 2.5)
-	print("sierra_check: spectral height t=1.0 -> %.5f m, t=2.5 -> %.5f m" % [h0, h1])
+	print("nextgen_check: spectral height t=1.0 -> %.5f m, t=2.5 -> %.5f m" % [h0, h1])
 	if is_nan(h0) or is_nan(h1) or absf(h0 - h1) < 1e-5:
 		push_error("spectral height did not evolve or returned NaN")
 		errors += 1
@@ -89,25 +89,25 @@ func _run() -> void:
 	var dep_mid := vtx.sink_height(vtx.eye_xz(0.0) + Vector2(3.0, 0.0), 0.0)
 	var dep_out := vtx.sink_height(vtx.eye_xz(0.0) + Vector2(16.0, 0.0), 0.0)
 	var vel_side := vtx.velocity_at(vtx.eye_xz(0.0) + Vector2(3.0, 0.0), 0.0)
-	print("sierra_check: vortex dep eye=%.3f mid=%.3f out=%.3f vel=(%.2f, %.2f)" % [
+	print("nextgen_check: vortex dep eye=%.3f mid=%.3f out=%.3f vel=(%.2f, %.2f)" % [
 		dep_eye, dep_mid, dep_out, vel_side.x, vel_side.y])
 	if dep_eye > -1.8 or dep_mid >= 0.0 or absf(dep_out) > 1e-5 or vel_side.x >= 0.0 or vel_side.y <= 0.0:
 		push_error("vortex invariants failed")
 		errors += 1
 	vtx.queue_free()
 
-	# 3. Benchmark FLOW_TEXTURES vs SIERRA on High (1920x1080) and Deck (1280x720)
+	# 3. Benchmark FLOW_TEXTURES vs NEXTGEN on High (1920x1080) and Deck (1280x720)
 	for q_cfg in [[3, "High", Vector2i(1920, 1080)], [0, "Deck", Vector2i(1280, 720)]]:
 		var q: int = q_cfg[0]
 		var qn: String = q_cfg[1]
 		var res: Vector2i = q_cfg[2]
 		get_window().size = res
 		var r_old := await _bench_variant("res://examples/08_flow_textures.tscn", "River", WaterStyle.Variant.FLOW_TEXTURES, q)
-		var r_new := await _bench_variant("res://examples/08_flow_textures.tscn", "River", WaterStyle.Variant.SIERRA, q)
+		var r_new := await _bench_variant("res://examples/08_flow_textures.tscn", "River", WaterStyle.Variant.NEXTGEN, q)
 		print("BENCH [%s %dx%d] FLOW_TEXTURES: avg=%.2f ms med=%.2f ms p95=%.2f ms (proc=%.2f ms)" % [
 			qn, res.x, res.y, r_old["avg_ms"], r_old["med_ms"], r_old["p95_ms"], Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0])
-		print("BENCH [%s %dx%d] SIERRA:        avg=%.2f ms med=%.2f ms p95=%.2f ms (delta=%+.2f ms)" % [
+		print("BENCH [%s %dx%d] NEXTGEN:        avg=%.2f ms med=%.2f ms p95=%.2f ms (delta=%+.2f ms)" % [
 			qn, res.x, res.y, r_new["avg_ms"], r_new["med_ms"], r_new["p95_ms"], r_new["avg_ms"] - r_old["avg_ms"]])
 
-	print("sierra_check: %d error(s)" % errors)
+	print("nextgen_check: %d error(s)" % errors)
 	get_tree().quit(1 if errors > 0 else 0)

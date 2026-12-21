@@ -2,9 +2,9 @@
 # SPDX-FileCopyrightText: 2026 Piotr Gródek and the Flowing Water contributors
 # SPDX-License-Identifier: Apache-2.0
 """Composes side-by-side wiping comparison video & stills:
-CURRENT (FLOW_TEXTURES) on the left vs NEW (SIERRA) on the right.
+CURRENT (FLOW_TEXTURES) on the left vs NEW (NEXTGEN) on the right.
 
-    python3 tools/make_sierra_compare.py [out.mp4] [--check] [--bench "text"]
+    python3 tools/make_nextgen_compare.py [out.mp4] [--check] [--bench "text"]
 """
 import math
 import os
@@ -13,7 +13,7 @@ import sys
 from PIL import Image, ImageDraw, ImageFont
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-SRC = os.path.join(HERE, "clips", "sierra_compare")
+SRC = os.path.join(HERE, "clips", "nextgen_compare")
 W, H, FPS = 1280, 720, 30
 FONT = "/System/Library/Fonts/HelveticaNeue.ttc"
 
@@ -120,8 +120,8 @@ def make_grid(stills):
 def main():
     global OLD, NEW
     OLD = tag("CURRENT (FLOW_TEXTURES)", (125, 52, 44, 228))
-    NEW = tag("NEW (SIERRA)", (20, 118, 130, 228))
-    bench_line = "Toggle live in examples: key 6 cycles FLOW_TEXTURES / SIERRA / REALISTIC  |  key P polarizer"
+    NEW = tag("NEW (NEXTGEN)", (20, 118, 130, 228))
+    bench_line = "Toggle live in examples: key 6 cycles FLOW_TEXTURES / NEXTGEN / REALISTIC  |  key P polarizer"
     args = sys.argv[1:]
     if "--bench" in args:
         idx = args.index("--bench")
@@ -147,15 +147,15 @@ def main():
             make_grid(grid_imgs)
         return
 
-    out = args[0] if args else os.path.join(HERE, "clips", "sierra_vs_current.mp4")
+    out = args[0] if args else os.path.join(HERE, "clips", "nextgen_vs_current.mp4")
     os.makedirs(os.path.dirname(out), exist_ok=True)
     title_lines = [
-        (260, "Flowing Water — Branch: sierra-water", 52, True),
-        (345, "Sierra-inspired upgraded water vs current v1.3.1", 28, False),
+        (260, "Flowing Water — Branch: nextgen-water", 52, True),
+        (345, "Nextgen-inspired upgraded water vs current v1.3.1", 28, False),
         (415, "Spectral wind • Rolling packets • 3D bed ray • Jacobian caustics • Vortex", 21, False),
     ]
     end_lines = [
-        (205, "What changed on branch sierra-water", 44, True),
+        (205, "What changed on branch nextgen-water", 44, True),
         (290, "2-band directional wind spectrum (GPU compute) + orbital swell", 23, False),
         (335, "6 rolling wave packets, backlit crests, 2-layer parallax foam", 23, False),
         (380, "3D Snell bed-ray refraction, Jacobian caustics & 2-segment optics", 23, False),

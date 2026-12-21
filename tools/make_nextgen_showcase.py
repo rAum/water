@@ -2,11 +2,11 @@
 # SPDX-FileCopyrightText: 2026 Piotr Gródek and the Flowing Water contributors
 # SPDX-License-Identifier: Apache-2.0
 """Composes two split-screen wiping comparison MP4 videos & 2x3 contact sheets:
-  1. tools/clips/sierra_interactivity.mp4  (wade, shove, carry, fall, rain, polarizer)
-  2. tools/clips/sierra_styles.mp4         (spring, clear_mountain, lowland, peat, muddy, flow_surge)
+  1. tools/clips/nextgen_interactivity.mp4  (wade, shove, carry, fall, rain, polarizer)
+  2. tools/clips/nextgen_styles.mp4         (spring, clear_mountain, lowland, peat, muddy, flow_surge)
 
 Usage:
-  python3 tools/make_sierra_showcase.py [--check]
+  python3 tools/make_nextgen_showcase.py [--check]
 """
 import math
 import os
@@ -15,7 +15,7 @@ import sys
 from PIL import Image, ImageDraw, ImageFont
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-SRC = os.path.join(HERE, "clips", "sierra_showcase")
+SRC = os.path.join(HERE, "clips", "nextgen_showcase")
 W, H, FPS = 1280, 720, 30
 FONT = "/System/Library/Fonts/HelveticaNeue.ttc"
 TITLE_S, END_S, FADE = 2.8, 3.8, 12
@@ -26,7 +26,7 @@ INTERACTIVITY_SHOTS = [
     ("carry", "Pick up & throw log", "Throw splash boil opening into a torn ring of foam."),
     ("fall", "Stepping into the waterfall", "Falling sheet parts around the player with thickened ropes."),
     ("rain", "Heavy downpour & storm mud", "Falling rain streaks, raindrop rings & runoff turbidity."),
-    ("polarizer", "Sierra polarizing lens (key P)", "Cuts s-polarized surface glare to reveal pebbles & Jacobian caustics."),
+    ("polarizer", "Nextgen polarizing lens (key P)", "Cuts s-polarized surface glare to reveal pebbles & Jacobian caustics."),
 ]
 
 STYLE_SHOTS = [
@@ -132,9 +132,9 @@ def make_grid(stills, grid_name):
 
 def render_pack(shots, out_mp4, grid_name, title_lines, end_lines, check_only):
     def_old = tag("CURRENT (FLOW_TEXTURES)", (125, 52, 44, 228))
-    def_new = tag("NEW (SIERRA)", (20, 118, 130, 228))
-    pol_old = tag("SIERRA (POLARIZER OFF)", (115, 76, 40, 228))
-    pol_new = tag("SIERRA (POLARIZER ON)", (20, 118, 130, 228))
+    def_new = tag("NEW (NEXTGEN)", (20, 118, 130, 228))
+    pol_old = tag("NEXTGEN (POLARIZER OFF)", (115, 76, 40, 228))
+    pol_new = tag("NEXTGEN (POLARIZER ON)", (20, 118, 130, 228))
 
     if check_only:
         stills = []
@@ -211,29 +211,29 @@ def main():
     check_only = "--check" in sys.argv
     render_pack(
         INTERACTIVITY_SHOTS,
-        os.path.join(HERE, "clips", "sierra_interactivity.mp4"),
+        os.path.join(HERE, "clips", "nextgen_interactivity.mp4"),
         "interactivity_grid.jpg",
         [
-            (260, "Flowing Water — SIERRA Interactivity", 52, True),
+            (260, "Flowing Water — NEXTGEN Interactivity", 52, True),
             (345, "Wading, floating logs, waterfall parting, downpour & polarizer", 25, False),
-            (415, "Branch: sierra-water  |  CURRENT vs NEW", 21, False),
+            (415, "Branch: nextgen-water  |  CURRENT vs NEW", 21, False),
         ],
         [
-            (230, "Interactivity on branch sierra-water", 44, True),
+            (230, "Interactivity on branch nextgen-water", 44, True),
             (315, "Full ripple sim, wakes, splash boil & torn rings preserved", 23, False),
             (360, "Waterfall sheet parting & floating log buoyancy on wave packets", 23, False),
-            (405, "Key 6: FLOW_TEXTURES / SIERRA / REALISTIC  |  Key P: Polarizer", 21, False),
+            (405, "Key 6: FLOW_TEXTURES / NEXTGEN / REALISTIC  |  Key P: Polarizer", 21, False),
         ],
         check_only,
     )
     render_pack(
         STYLE_SHOTS,
-        os.path.join(HERE, "clips", "sierra_styles.mp4"),
+        os.path.join(HERE, "clips", "nextgen_styles.mp4"),
         "styles_grid.jpg",
         [
-            (260, "Flowing Water — SIERRA Styles Showcase", 52, True),
+            (260, "Flowing Water — NEXTGEN Styles Showcase", 52, True),
             (345, "spring • clear_mountain • lowland • peat • muddy • flow x1.6", 25, False),
-            (415, "Branch: sierra-water  |  CURRENT vs NEW", 21, False),
+            (415, "Branch: nextgen-water  |  CURRENT vs NEW", 21, False),
         ],
         [
             (230, "All water styles supported", 44, True),

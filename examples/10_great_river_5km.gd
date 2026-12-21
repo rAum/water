@@ -5,7 +5,7 @@ extends Node3D
 ## 5 km x ~90 m wide river scale test scene with variable bathymetry from
 ## shallow 0.35 m gravel bars down to a 30 m deep rocky canyon gorge.
 ## Supports instant teleport presets (F1-F6), live telemetry, fast fly camera,
-## underwater diving, and full ExampleUI hotkeys (6 SIERRA/FLOW_TEXTURES, 5 style,
+## underwater diving, and full ExampleUI hotkeys (6 NEXTGEN/FLOW_TEXTURES, 5 style,
 ## M mud, R rain, T ripples, P polarizer, 1-4 debug).
 
 const RIVER_LENGTH := 4998.0
@@ -188,7 +188,7 @@ func _build_scene() -> void:
 	sun.directional_shadow_max_distance = 320.0
 	add_child(sun)
 
-	# 3. WaterRiver node (SIERRA v3 by default, 5 x 1 km segments)
+	# 3. WaterRiver node (NEXTGEN v3 by default, 5 x 1 km segments)
 	_river = WaterRiver.new()
 	_river.name = "River"
 	_river.curve = curve
@@ -203,7 +203,7 @@ func _build_scene() -> void:
 
 	var base_style: WaterStyle = load("res://addons/flowing_water/styles/clear_mountain.tres")
 	var st := base_style.duplicate() as WaterStyle
-	st.shader_variant = WaterStyle.Variant.SIERRA
+	st.shader_variant = WaterStyle.Variant.NEXTGEN
 	st.clarity = 0.88
 	st.absorption = Color(0.32, 0.12, 0.078)
 	st.scatter_color = Color(0.008, 0.036, 0.052)
@@ -213,11 +213,11 @@ func _build_scene() -> void:
 	st.detail_at_rest = 0.42
 	st.detail_at_speed = 0.85
 	st.foam_amount = 0.85
-	st.sierra_glitter_strength = 1.15
-	st.sierra_subsurface_scatter = 1.0
-	st.sierra_roller_strength = 0.65
-	st.sierra_swash_strength = 1.0
-	st.sierra_polarizer = 0.0
+	st.nextgen_glitter_strength = 1.15
+	st.nextgen_subsurface_scatter = 1.0
+	st.nextgen_roller_strength = 0.65
+	st.nextgen_swash_strength = 1.0
+	st.nextgen_polarizer = 0.0
 	_river.style = st
 
 	# Load pre-baked 5 x 1 km WaterData resources if present
@@ -258,7 +258,7 @@ func _build_scene() -> void:
 	ui.name = "ExampleUI"
 	ui.set_script(load("res://examples/shared/example_ui.gd"))
 	ui.set("title", "Great River 5 km  (~90 m wide, 0.35-30 m deep)")
-	ui.set("description", "F1-F6 jump presets   WASD fly (Shift = 66 m/s)   Q/E down/up   RMB look   6 SIERRA/FLOW_TEXTURES   P polarizer   M mud")
+	ui.set("description", "F1-F6 jump presets   WASD fly (Shift = 66 m/s)   Q/E down/up   RMB look   6 NEXTGEN/FLOW_TEXTURES   P polarizer   M mud")
 	add_child(ui)
 
 	# 9. Right-side live scale telemetry label
@@ -541,10 +541,10 @@ func _process(delta: float) -> void:
 			if ql.valid:
 				depth = ql.depth
 				speed = ql.flow.length()
-	var var_name := "SIERRA"
+	var var_name := "NEXTGEN"
 	if _river.style != null:
-		var_name = ["REALISTIC", "STYLIZED", "FLOW_TEXTURES", "SIERRA"][_river.style.shader_variant]
-	var pol_v := _river.style.sierra_polarizer if _river.style != null else 0.0
+		var_name = ["REALISTIC", "STYLIZED", "FLOW_TEXTURES", "NEXTGEN"][_river.style.shader_variant]
+	var pol_v := _river.style.nextgen_polarizer if _river.style != null else 0.0
 	var lines := PackedStringArray([
 		"View: %s" % PRESETS[_active_preset][1],
 		"km %.2f / 5.00   width: %.0f m   depth: %.1f m" % [s_cam / 1000.0, hw * 2.0, depth],

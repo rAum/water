@@ -3,14 +3,8 @@
 
 shader_type spatial;
 render_mode depth_draw_always, cull_disabled, specular_schlick_ggx;
-#define SIERRA
-#define FLOW_TEXTURES 3
-#define DETAIL_LAYERS 2
-#define USE_SCREEN_TEXTURE
-#define USE_DEPTH_BUFFER
-#define REFRACTION_FULL
-#define VERTEX_WAVES
-#define SSR
-#define CAUSTICS_FULL
-#define RAIN_LAYERS 4
+#define NEXTGEN
+#define FLOW_TEXTURES 1
+#define FLOW_TEXTURES_FAR
+#define DETAIL_LAYERS 1
 #include "water_surface_body.gdshaderinc"

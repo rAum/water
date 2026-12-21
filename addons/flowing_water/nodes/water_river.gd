@@ -2877,8 +2877,8 @@ func _refresh_shaders() -> void:
 static func _shader_fallback(variant: int) -> String:
 	if variant == WaterStyle.Variant.FLOW_TEXTURES:
 		return "res://addons/flowing_water/render/water_flowtex_full.gdshader"
-	if variant == WaterStyle.Variant.SIERRA:
-		return "res://addons/flowing_water/render/water_sierra_full.gdshader"
+	if variant == WaterStyle.Variant.NEXTGEN:
+		return "res://addons/flowing_water/render/water_nextgen_full.gdshader"
 	return "res://addons/flowing_water/render/water_stylized.gdshader" \
 		if variant == WaterStyle.Variant.STYLIZED \
 		else "res://addons/flowing_water/render/water_full.gdshader"
@@ -2952,7 +2952,7 @@ var _travel_of: Array = []
 
 func _bind_travel() -> void:
 	var v := WaterStyle.or_default(style).shader_variant
-	if v != WaterStyle.Variant.FLOW_TEXTURES and v != WaterStyle.Variant.SIERRA:
+	if v != WaterStyle.Variant.FLOW_TEXTURES and v != WaterStyle.Variant.NEXTGEN:
 		return
 	if _travel_tex == null or _travel_of != baked_segments:
 		var table := _travel_table()
@@ -3509,15 +3509,15 @@ func drawn_height(world_pos: Vector3, t: float) -> float:
 	if mgr != null:
 		h0 = mgr.sample_noise(Vector2(across * 0.22, s * 0.16 - t * 0.02), 2) - 0.5
 	var lift := (off * (1.0 - fall) + h0 * 2.0 * amp + 0.02 * foam) * shore
-	if style != null and style.shader_variant == WaterStyle.Variant.SIERRA:
-		var energy := shore * smoothstep(0.17, 0.65, foam) * smoothstep(0.48, 3.1, speed) * (1.0 - fall) * style.sierra_roller_strength
+	if style != null and style.shader_variant == WaterStyle.Variant.NEXTGEN:
+		var energy := shore * smoothstep(0.17, 0.65, foam) * smoothstep(0.48, 3.1, speed) * (1.0 - fall) * style.nextgen_roller_strength
 		if energy > 0.001:
-			lift += _sierra_packet_height(Vector2(across, s), t) * energy
+			lift += _nextgen_packet_height(Vector2(across, s), t) * energy
 	return base + lift
 
 
-## CPU mirror of sierra_train() in water_sierra_inc.gdshaderinc for buoyancy & waterline.
-static func _sierra_packet_height(st: Vector2, t: float) -> float:
+## CPU mirror of nextgen_train() in water_nextgen_inc.gdshaderinc for buoyancy & waterline.
+static func _nextgen_packet_height(st: Vector2, t: float) -> float:
 	const LIFE := 3.28
 	const COUNT := 6
 	const PERIOD := LIFE / float(COUNT)

@@ -4,7 +4,7 @@
 @tool
 class_name WaterVortex
 extends Node3D
-## Free-surface whirlpool matching MODEL.md / sierra-water/src/vortex-flow.js.
+## Free-surface whirlpool matching Euler pressure-balance vortex model.
 ## Depresses the surface with a regularized Euler pressure balance and adds
 ## swirling inward velocity to WaterManager CPU queries so floating objects
 ## physically spiral toward the eye and pitch/roll with the funnel walls.

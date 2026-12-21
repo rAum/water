@@ -3,9 +3,9 @@
 
 extends Node3D
 ## Films identical comparison shots with current default ("old": FLOW_TEXTURES)
-## vs the new alternative ("new": SIERRA).
+## vs the new alternative ("new": NEXTGEN).
 ## Run:
-##   godot --path . res://tools/record_sierra_compare.tscn --resolution 1280x720 --fixed-fps 30 \
+##   godot --path . res://tools/record_nextgen_compare.tscn --resolution 1280x720 --fixed-fps 30 \
 ##     -- side=old|new [only=shot,shot] [still=1]
 
 const FPS := 30.0
@@ -74,7 +74,7 @@ func _run() -> void:
 				c.process_mode = Node.PROCESS_MODE_DISABLED
 		var body: Node3D = scene.get_node(String(shot[2]))
 		var st: WaterStyle = load("res://addons/flowing_water/styles/%s.tres" % shot[3]).duplicate()
-		st.shader_variant = WaterStyle.Variant.SIERRA if _side == "new" else WaterStyle.Variant.FLOW_TEXTURES
+		st.shader_variant = WaterStyle.Variant.NEXTGEN if _side == "new" else WaterStyle.Variant.FLOW_TEXTURES
 		body.set("style", st)
 		if is_pond and opt.has("wind"):
 			body.set("wind_ripples", float(opt["wind"]))
@@ -119,7 +119,7 @@ func _run() -> void:
 		for i in 45:
 			await get_tree().process_frame
 		mgr.water_time = 20.0
-		var dir := ProjectSettings.globalize_path("res://tools/clips/sierra_compare/%s/%s" % [_side, shot[0]])
+		var dir := ProjectSettings.globalize_path("res://tools/clips/nextgen_compare/%s/%s" % [_side, shot[0]])
 		DirAccess.make_dir_recursive_absolute(dir)
 		for f in DirAccess.get_files_at(dir):
 			DirAccess.remove_absolute(dir + "/" + f)

@@ -3,10 +3,10 @@
 
 extends Node3D
 ## Records interactivity and additional style comparisons for CURRENT (FLOW_TEXTURES)
-## vs NEW (SIERRA) into tools/clips/sierra_showcase/<side>/<shot>/ at 1280x720 @ 30 fps.
+## vs NEW (NEXTGEN) into tools/clips/nextgen_showcase/<side>/<shot>/ at 1280x720 @ 30 fps.
 ##
 ## Usage:
-##   godot --path . res://tools/record_sierra_showcase.tscn --resolution 1280x720 --fixed-fps 30 \
+##   godot --path . res://tools/record_nextgen_showcase.tscn --resolution 1280x720 --fixed-fps 30 \
 ##     -- side=old|new [group=interactivity|styles|all] [only=shot,shot] [still=1]
 
 const FPS := 30.0
@@ -85,7 +85,7 @@ func _save_frame(dir: String, idx: int) -> void:
 
 
 func _prep_dir(shot: String) -> String:
-	var dir := ProjectSettings.globalize_path("res://tools/clips/sierra_showcase/%s/%s" % [_side, shot])
+	var dir := ProjectSettings.globalize_path("res://tools/clips/nextgen_showcase/%s/%s" % [_side, shot])
 	DirAccess.make_dir_recursive_absolute(dir)
 	for f in DirAccess.get_files_at(dir):
 		DirAccess.remove_absolute(dir + "/" + f)
@@ -170,7 +170,7 @@ func _record_demo_shot(shot: String) -> void:
 	if ui != null:
 		ui.visible = false
 	_player = _demo.get_node("Player") as CharacterBody3D
-	var variant := WaterStyle.Variant.SIERRA if _side == "new" else WaterStyle.Variant.FLOW_TEXTURES
+	var variant := WaterStyle.Variant.NEXTGEN if _side == "new" else WaterStyle.Variant.FLOW_TEXTURES
 	_apply_demo_variant(variant)
 
 	await _wait_frames(30)
@@ -268,7 +268,7 @@ func _record_cam_shot(shot: String) -> void:
 	var rain := 0.0
 	var wind := 0.65
 	var flow_mul := 1.0
-	var force_sierra := false
+	var force_nextgen := false
 	var polarizer := 0.0
 
 	match shot:
@@ -286,7 +286,7 @@ func _record_cam_shot(shot: String) -> void:
 			sec = 4.5
 			from_spec = [10.5, 2.2, 8.0, -1.5, 0.0, -1.5]
 			to_spec = [8.5, 1.9, 6.5, -1.5, 0.0, -1.5]
-			force_sierra = true
+			force_nextgen = true
 			polarizer = 0.90 if _side == "new" else 0.0
 		"spring":
 			style_name = "spring"
@@ -323,11 +323,11 @@ func _record_cam_shot(shot: String) -> void:
 
 	var body: Node3D = scene.get_node(body_name)
 	var st: WaterStyle = load("res://addons/flowing_water/styles/%s.tres" % style_name).duplicate()
-	if force_sierra:
-		st.shader_variant = WaterStyle.Variant.SIERRA
-		st.sierra_polarizer = polarizer
+	if force_nextgen:
+		st.shader_variant = WaterStyle.Variant.NEXTGEN
+		st.nextgen_polarizer = polarizer
 	else:
-		st.shader_variant = WaterStyle.Variant.SIERRA if _side == "new" else WaterStyle.Variant.FLOW_TEXTURES
+		st.shader_variant = WaterStyle.Variant.NEXTGEN if _side == "new" else WaterStyle.Variant.FLOW_TEXTURES
 	body.set("style", st)
 	if is_pond:
 		body.set("wind_ripples", wind)

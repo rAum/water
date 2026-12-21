@@ -8,8 +8,8 @@ extends CanvasLayer
 ##   R    rain: off / drizzle / shower / downpour (WaterManager.rain_intensity: falling
 ##        streaks, rain_ripples: drops ringing the water, storm_turbidity: mud)
 ##   T    raindrop ripples on the water alone, on / off (rain_ripples)
-##   6    water detail: FLOW_TEXTURES -> SIERRA -> REALISTIC, same style otherwise
-##   P    toggle Sierra polarizing filter (cuts surface glare)
+##   6    water detail: FLOW_TEXTURES -> NEXTGEN -> REALISTIC, same style otherwise
+##   P    toggle Nextgen polarizing filter (cuts surface glare)
 ##   M    mud / storm turbidity: 0.0 / 0.20 / 0.45 / 0.75 / 1.0 (independent of rain)
 ##   L    drop a floating log at the LogSpawn marker (if the scene has one)
 ##   [ ]  less / more water: scales every river's discharge and re-bakes the
@@ -89,8 +89,8 @@ func _full_help() -> String:
 	lines.append("M mud / storm turbidity: 0.0 / 0.20 / 0.45 / 0.75 / 1.0 (independent of rain)")
 	if allow_style_cycle:
 		lines.append("5 next style: " + ", ".join(STYLES))
-	lines.append("6 water detail: flow textures / sierra (upgraded) / procedural")
-	lines.append("P toggle Sierra polarizer filter")
+	lines.append("6 water detail: flow textures / nextgen (upgraded) / procedural")
+	lines.append("P toggle Nextgen polarizer filter")
 	if _spawn() != null:
 		lines.append("L drop a floating log upstream")
 	lines.append("In the editor: select a river for discharge, widths, waterfall threshold;")
@@ -173,7 +173,7 @@ func _water_bodies(n: Node, out: Array) -> void:
 		_water_bodies(c, out)
 
 
-## Cycles every realistic river and pond between FLOW_TEXTURES, SIERRA, and REALISTIC.
+## Cycles every realistic river and pond between FLOW_TEXTURES, NEXTGEN, and REALISTIC.
 ## Works on copies: the saved styles stay as they are.
 func _toggle_flow_textures(bodies: Array) -> String:
 	var next_v: int = WaterStyle.Variant.FLOW_TEXTURES
@@ -184,8 +184,8 @@ func _toggle_flow_textures(bodies: Array) -> String:
 		if not found:
 			var cur: int = r.style.shader_variant
 			if cur == WaterStyle.Variant.FLOW_TEXTURES:
-				next_v = WaterStyle.Variant.SIERRA
-			elif cur == WaterStyle.Variant.SIERRA:
+				next_v = WaterStyle.Variant.NEXTGEN
+			elif cur == WaterStyle.Variant.NEXTGEN:
 				next_v = WaterStyle.Variant.REALISTIC
 			else:
 				next_v = WaterStyle.Variant.FLOW_TEXTURES
@@ -196,8 +196,8 @@ func _toggle_flow_textures(bodies: Array) -> String:
 	if not found:
 		return "water detail: not for stylized water"
 	var label := "painted maps (FLOW_TEXTURES)"
-	if next_v == WaterStyle.Variant.SIERRA:
-		label = "Sierra upgraded (SIERRA)"
+	if next_v == WaterStyle.Variant.NEXTGEN:
+		label = "Nextgen upgraded (NEXTGEN)"
 	elif next_v == WaterStyle.Variant.REALISTIC:
 		label = "procedural (REALISTIC)"
 	return "water detail: " + label
@@ -207,17 +207,17 @@ func _toggle_polarizer(bodies: Array) -> String:
 	var found := false
 	var on := false
 	for r in bodies:
-		if r.style == null or r.style.shader_variant != WaterStyle.Variant.SIERRA:
+		if r.style == null or r.style.shader_variant != WaterStyle.Variant.NEXTGEN:
 			continue
 		if not found:
-			on = r.style.sierra_polarizer < 0.2
+			on = r.style.nextgen_polarizer < 0.2
 			found = true
 		var st: WaterStyle = r.style.duplicate()
-		st.sierra_polarizer = 0.85 if on else 0.0
+		st.nextgen_polarizer = 0.85 if on else 0.0
 		r.style = st
 	if not found:
-		return "polarizer: switch to SIERRA (key 6) first"
-	return "Sierra polarizer: " + ("ON (0.85)" if on else "OFF (0.0)")
+		return "polarizer: switch to NEXTGEN (key 6) first"
+	return "Nextgen polarizer: " + ("ON (0.85)" if on else "OFF (0.0)")
 
 
 ## This scene's place in TOUR, or -1.
@@ -245,14 +245,14 @@ func _unhandled_input(event: InputEvent) -> void:
 				for b in bodies:
 					if b.style != null and b.style.shader_variant != WaterStyle.Variant.STYLIZED:
 						cur_variant = b.style.shader_variant
-						cur_polarizer = b.style.sierra_polarizer
+						cur_polarizer = b.style.nextgen_polarizer
 						break
 				_style_idx = (_style_idx + 1) % STYLES.size()
 				var src_st: WaterStyle = load("res://addons/flowing_water/styles/%s.tres" % STYLES[_style_idx])
 				var st: WaterStyle = src_st.duplicate() if src_st != null else null
 				if st != null and cur_variant >= 0 and st.shader_variant != WaterStyle.Variant.STYLIZED:
 					st.shader_variant = cur_variant
-					st.sierra_polarizer = cur_polarizer
+					st.nextgen_polarizer = cur_polarizer
 				for b in bodies:
 					b.style = st
 				_status = "style: " + STYLES[_style_idx]

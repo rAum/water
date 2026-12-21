@@ -5,7 +5,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 // Two-band periodic directional wind-wave synthesizer inspired by
-// sierra-water/src/spectrum.js (Grainger 2023 bimodal spread + gravity-
+// spectrum.js (Grainger 2023 bimodal spread + gravity-
 // capillary dispersion).
 //
 // Outputs:
@@ -41,7 +41,7 @@ layout(push_constant, std430) uniform Params {
 	float period1;
 } pc;
 
-const float SLOPE_PACK = 0.5 * 2.2; // matches sierra-water windMap (2.2x physical slope)
+const float SLOPE_PACK = 0.5 * 2.2; // matches nextgen-water windMap (2.2x physical slope)
 
 void main() {
 	ivec2 id = ivec2(gl_GlobalInvocationID.xy);

@@ -4,10 +4,10 @@
 @tool
 class_name WaterPlanarMirror
 extends Node
-## Half-resolution linear-HDR planar reflection pass for SIERRA water.
-## Active ONLY when at least one visible registered body uses Variant.SIERRA,
+## Half-resolution linear-HDR planar reflection pass for NEXTGEN water.
+## Active ONLY when at least one visible registered body uses Variant.NEXTGEN,
 ## quality >= MEDIUM, the camera is above water, and a flat pond/lake or gentle
-## river plane lies within range. Zero GPU cost for non-SIERRA scenes.
+## river plane lies within range. Zero GPU cost for non-NEXTGEN scenes.
 
 const MIRROR_WATER_LAYER := 1 << 19 # layer 20: visible to main_cam, hidden from mirror_cam
 const MIN_WIDTH := 320
@@ -35,7 +35,7 @@ func _ensure_viewport() -> void:
 	if _vp != null:
 		return
 	_vp = SubViewport.new()
-	_vp.name = "SierraMirrorViewport"
+	_vp.name = "NextgenMirrorViewport"
 	_vp.use_hdr_2d = true
 	_vp.msaa_3d = Viewport.MSAA_DISABLED
 	_vp.screen_space_aa = Viewport.SCREEN_SPACE_AA_DISABLED
@@ -45,7 +45,7 @@ func _ensure_viewport() -> void:
 	add_child(_vp)
 
 	_cam = Camera3D.new()
-	_cam.name = "SierraMirrorCamera"
+	_cam.name = "NextgenMirrorCamera"
 	_cam.current = true
 	_vp.add_child(_cam)
 
@@ -200,7 +200,7 @@ func _pick_reflection_plane(main_cam: Camera3D, bodies: Array[Node3D]) -> Dictio
 		if not (b is WaterPond):
 			continue
 		var st: WaterStyle = b.get("style")
-		if st == null or st.shader_variant != WaterStyle.Variant.SIERRA:
+		if st == null or st.shader_variant != WaterStyle.Variant.NEXTGEN:
 			continue
 		var d2 := b.global_position.distance_squared_to(cam_pos)
 		if d2 < best_pond_d2:
@@ -211,7 +211,7 @@ func _pick_reflection_plane(main_cam: Camera3D, bodies: Array[Node3D]) -> Dictio
 	if found_pond:
 		return {"valid": true, "y": best_pond_y}
 
-	# Otherwise check gentle meandering SIERRA rivers near the camera's view point
+	# Otherwise check gentle meandering NEXTGEN rivers near the camera's view point
 	var best_river_y := 0.0
 	var best_river_d2 := MAX_RIVER_DIST * MAX_RIVER_DIST
 	var found_river := false
@@ -222,7 +222,7 @@ func _pick_reflection_plane(main_cam: Camera3D, bodies: Array[Node3D]) -> Dictio
 		if not (b is WaterRiver):
 			continue
 		var st: WaterStyle = b.get("style")
-		if st == null or st.shader_variant != WaterStyle.Variant.SIERRA:
+		if st == null or st.shader_variant != WaterStyle.Variant.NEXTGEN:
 			continue
 		var rv := b as WaterRiver
 		if rv.curve == null or rv.curve.get_baked_length() < 1.0:
