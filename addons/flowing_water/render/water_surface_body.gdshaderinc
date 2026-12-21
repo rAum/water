@@ -319,7 +319,7 @@ void vertex() {
 #ifdef NEXTGEN
 		vec2 s_orb, s_ls;
 		float sw_scale = (ww_h / 0.015) * (wind_ripple_strength / 0.4) * calm * shore * dist_fade * smoothstep(0.1, 0.5, depth);
-		lift += nextgen_spectral_swell(wp.xz, sw_scale, s_orb, s_ls);
+		lift += nextgen_spectral_swell(wp.xz, sw_scale, TIME, wind_dir, s_orb, s_ls);
 		nextgen_orbit_xz += s_orb;
 		v_wave_slope += vec2(dot(vec3(s_ls.x, 0.0, s_ls.y), v_side), dot(vec3(s_ls.x, 0.0, s_ls.y), v_tan));
 		vec3 swash = nextgen_shore_waves(wp.xz, depth, TIME, wind_dir, s_swash * calm * dist_fade * (wind_ripple_strength / 0.4));
@@ -338,7 +338,7 @@ void vertex() {
 			* shore * dist_fade * (1.0 - fall) * (1.0 - COLOR.g);
 		if (r_sw > 0.005) {
 			vec2 r_orb, r_ls;
-			lift += nextgen_spectral_swell(wp.xz, r_sw, r_orb, r_ls);
+			lift += nextgen_spectral_swell(wp.xz, r_sw, TIME, wind_dir, r_orb, r_ls);
 			nextgen_orbit_xz += r_orb * 0.65;
 			v_wave_slope += vec2(dot(vec3(r_ls.x, 0.0, r_ls.y), v_side), dot(vec3(r_ls.x, 0.0, r_ls.y), v_tan));
 		}
@@ -917,22 +917,22 @@ void fragment() {
 			textureLod(noise_tex, v_world.xz * 0.009 - TIME * wind_dir * 0.015, 1.0).b));
 		float swell_fetch = smoothstep(1.2, 10.0, baked_depth);
 		float dist_n = 1.0 - 0.30 * smoothstep(120.0, 700.0, cam_d);
-		vec2 sp0 = (texture(flowing_water_wind_map, v_world.xz / 24.0).rg - 0.5) * swell_fetch * 0.42;
+		vec2 sp0 = (nextgen_wind_sample(v_world.xz, 24.0, wind_dir, TIME).rg - 0.5) * swell_fetch * 0.42;
 		float sp_macro_far = swell_fetch * smoothstep(25.0, 140.0, cam_d);
 		vec2 sp_macro = vec2(0.0);
 		if (sp_macro_far > 0.01) {
 			mat2 sp_r23 = mat2(vec2(0.9205, 0.3907), vec2(-0.3907, 0.9205));
-			sp_macro = transpose(sp_r23) * (texture(flowing_water_wind_map, (sp_r23 * v_world.xz) / 54.0 + vec2(0.37, 0.19)).rg - 0.5)
+			sp_macro = transpose(sp_r23) * (nextgen_wind_sample(sp_r23 * v_world.xz + vec2(0.37, 0.19) * 54.0, 54.0, wind_dir, TIME).rg - 0.5)
 				* sp_macro_far * 0.65;
 		}
-		vec2 sp1 = texture(flowing_water_wind_map, v_world.xz / 4.2).ba - 0.5;
+		vec2 sp1 = nextgen_wind_sample(v_world.xz, 4.2, wind_dir, TIME).ba - 0.5;
 		mat2 sp_r37 = mat2(vec2(0.799, 0.602), vec2(-0.602, 0.799));
-		vec2 sp1b = transpose(sp_r37) * (texture(flowing_water_wind_map, (sp_r37 * v_world.xz) / 7.3 + vec2(0.17, 0.61)).ba - 0.5);
+		vec2 sp1b = transpose(sp_r37) * (nextgen_wind_sample(sp_r37 * v_world.xz + vec2(0.17, 0.61) * 7.3, 7.3, wind_dir, TIME).ba - 0.5);
 		float cap_w = 1.0 - smoothstep(14.0, 38.0, cam_d);
 		vec2 sp2 = vec2(0.0);
 		if (cap_w > 0.01) {
 			mat2 sp_r52 = mat2(vec2(0.616, 0.788), vec2(-0.788, 0.616));
-			sp2 = transpose(sp_r52) * (texture(flowing_water_wind_map, (sp_r52 * v_world.xz) / 1.15 + vec2(0.27, 0.43)).ba - 0.5) * cap_w;
+			sp2 = transpose(sp_r52) * (nextgen_wind_sample(sp_r52 * v_world.xz + vec2(0.27, 0.43) * 1.15, 1.15, wind_dir, TIME).ba - 0.5) * cap_w;
 		}
 		g += (sp0 + sp_macro + (sp1 * 0.36 + sp1b * 0.28 + sp2 * 0.30) * dist_n) * mix(0.65, 1.35, gust) * macro_gust;
 		s_wind_rough = clamp(macro_gust * gust * still * wind * 0.65, 0.0, 1.5);
@@ -961,26 +961,26 @@ void fragment() {
 			r_gust = mix(0.35, 1.35, smoothstep(0.30, 0.70, r_gust));
 			float r_fetch = smoothstep(1.2, 10.0, baked_depth);
 			float r_dist_n = 1.0 - 0.30 * smoothstep(120.0, 700.0, cam_d);
-			vec2 rsp0 = (texture(flowing_water_wind_map, v_world.xz / 24.0).rg - 0.5) * r_fetch * 0.45;
+			vec2 rsp0 = (nextgen_wind_sample(v_world.xz, 24.0, wind_dir, TIME).rg - 0.5) * r_fetch * 0.45;
 			float r_macro_far = r_fetch * smoothstep(25.0, 140.0, cam_d);
 			vec2 rsp_macro = vec2(0.0);
 			if (r_macro_far > 0.01) {
 				mat2 rsp_r23 = mat2(vec2(0.9205, 0.3907), vec2(-0.3907, 0.9205));
-				rsp_macro = transpose(rsp_r23) * (texture(flowing_water_wind_map, (rsp_r23 * v_world.xz) / 54.0 + vec2(0.41, 0.23)).rg - 0.5)
+				rsp_macro = transpose(rsp_r23) * (nextgen_wind_sample(rsp_r23 * v_world.xz + vec2(0.41, 0.23) * 54.0, 54.0, wind_dir, TIME).rg - 0.5)
 					* r_macro_far * 0.85;
 			}
-			vec2 rsp1 = texture(flowing_water_wind_map, v_world.xz / 4.2).ba - 0.5;
+			vec2 rsp1 = nextgen_wind_sample(v_world.xz, 4.2, wind_dir, TIME).ba - 0.5;
 #ifdef FLOW_TEXTURES_FAR
 			vec2 rsp1b = vec2(0.0);
 #else
 			mat2 rsp_r37 = mat2(vec2(0.799, 0.602), vec2(-0.602, 0.799));
-			vec2 rsp1b = transpose(rsp_r37) * (texture(flowing_water_wind_map, (rsp_r37 * v_world.xz) / 7.3 + vec2(0.17, 0.61)).ba - 0.5);
+			vec2 rsp1b = transpose(rsp_r37) * (nextgen_wind_sample(rsp_r37 * v_world.xz + vec2(0.17, 0.61) * 7.3, 7.3, wind_dir, TIME).ba - 0.5);
 #endif
 			float rcap_w = 1.0 - smoothstep(14.0, 38.0, cam_d);
 			vec2 rsp2 = vec2(0.0);
 			if (rcap_w > 0.01) {
 				mat2 rsp_r52 = mat2(vec2(0.616, 0.788), vec2(-0.788, 0.616));
-				rsp2 = transpose(rsp_r52) * (texture(flowing_water_wind_map, (rsp_r52 * v_world.xz) / 1.15 + vec2(0.19, 0.53)).ba - 0.5) * rcap_w;
+				rsp2 = transpose(rsp_r52) * (nextgen_wind_sample(rsp_r52 * v_world.xz + vec2(0.19, 0.53) * 1.15, 1.15, wind_dir, TIME).ba - 0.5) * rcap_w;
 			}
 			vec2 rg = (rsp0 + rsp_macro + (rsp1 * 0.44 + rsp1b * 0.34 + rsp2 * 0.32) * r_dist_n) * r_gust * r_macro * s_ww_detail * r_wind * 0.92;
 			vec3 rgw = vec3(rg.x, 0.0, rg.y);
@@ -1208,7 +1208,8 @@ void fragment() {
 	// Blend smoothly into the exact far-LOD deep-water colour before ~140 m switch (skip screen fetch past 125 m)
 	float s_far_abyss = mix(1.0, 0.16, smoothstep(2.0, 22.0, baked_depth) * t_sed);
 	vec3 s_far_bed = mix(s_scatter * s_far_abyss, s_sediment * mix(1.0, 0.45, smoothstep(4.0, 25.0, baked_depth)), 1.0 - t_sed);
-	float s_far_mix = smoothstep(65.0, 125.0, dist);
+	float s_lod_end = max(vertex_wave_max_dist * 1.4 + 32.0, 52.0);
+	float s_far_mix = smoothstep(s_lod_end * 0.48, s_lod_end, dist);
 	vec3 scene_refr = s_far_mix >= 0.999
 		? s_far_bed
 		: mix(SCREEN_TO_LINEAR(textureLod(screen_tex, ruv, blur_lod).rgb), s_far_bed, s_far_mix);
@@ -1712,10 +1713,12 @@ void fragment() {
 			vec2 sl_m = sl * 0.35;
 #endif
 #ifdef NEXTGEN
-			float plane_match = flowing_water_mirror_plane.w
-				* (1.0 - smoothstep(0.45, 2.20, abs(v_world.y - flowing_water_mirror_plane.y)));
+			float plane_match = 0.0;
 			vec3 refl_rgb = vec3(0.0);
 			float refl_hit = 0.0;
+#if CURRENT_RENDERER != RENDERER_COMPATIBILITY
+			plane_match = flowing_water_mirror_plane.w
+				* (1.0 - smoothstep(0.45, 2.20, abs(v_world.y - flowing_water_mirror_plane.y)));
 			if (plane_match > 0.02) {
 				vec2 edge_d = smoothstep(vec2(0.0), vec2(0.08), SCREEN_UV)
 					* (1.0 - smoothstep(vec2(0.92), vec2(1.0), SCREEN_UV));
@@ -1729,6 +1732,7 @@ void fragment() {
 				refl_rgb = nextgen_sample_mirror(m_uv, rough, dist);
 				refl_hit = plane_match;
 			}
+#endif
 #ifdef SSR
 			if (plane_match < 0.15) {
 				vec3 n_ssr = normalize((VIEW_MATRIX * vec4(normalize(v_norm0 - v_side * sl_m.x - v_tan * sl_m.y), 0.0)).xyz);
@@ -1797,7 +1801,8 @@ void light() {
 				V_w, N_w, L_w, v_world.xz, ROUGHNESS, dist, lake,
 				w_str,
 				style_nextgen_glitter, style_nextgen_polarizer, cam_up,
-				vec3(n_var, n_var, 0.0), vec2(px_m, 0.0), vec2(0.0, px_m)
+				vec3(n_var, n_var, 0.0), vec2(px_m, 0.0), vec2(0.0, px_m),
+				wind_dir, TIME
 			);
 			SPECULAR_LIGHT += mix(ggx, sun_s, water_smooth) * ATTENUATION * LIGHT_COLOR;
 		} else {

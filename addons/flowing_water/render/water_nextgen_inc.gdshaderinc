@@ -19,15 +19,52 @@
 #ifdef NEXTGEN
 
 // --- globals published by WaterManager -------------------------------------
+#if CURRENT_RENDERER != RENDERER_COMPATIBILITY
 global uniform sampler2D flowing_water_wind_map : filter_linear_mipmap, repeat_enable;
 global uniform sampler2D flowing_water_wind_height : filter_linear, repeat_enable;
 global uniform sampler2D flowing_water_mirror_tex : filter_linear, repeat_disable;
+#endif
 global uniform vec4 flowing_water_mirror_plane;   // y = plane_y, w = active (0/1)
 global uniform vec3 flowing_water_mirror_cam_pos;
 global uniform vec3 flowing_water_sun_dir;
 global uniform vec3 flowing_water_sun_color;
 global uniform vec4 flowing_water_vortex_pos;     // xy = eye xz, z = depth, w = radius
 global uniform vec4 flowing_water_vortex_params;  // x = strength, y = clock, z = outer_radius, w = spin/draw
+
+// Cross-renderer wind map lookup:
+//   Forward+/Mobile: 80-mode GPU compute spectrum (flowing_water_wind_map)
+//   WebGL2/Compatibility: animated mipmapped 2-band directional flow_waves_tex (0 extra samplers!)
+vec4 nextgen_wind_sample(vec2 world_xz, float tile_m, vec2 wdir, float t) {
+#if CURRENT_RENDERER != RENDERER_COMPATIBILITY
+	return texture(flowing_water_wind_map, world_xz / tile_m);
+#else
+	vec2 wd = wdir / max(length(wdir), 1e-3);
+	mat2 to_w = mat2(vec2(wd.y, wd.x), vec2(-wd.x, wd.y));
+	vec2 pw = (to_w * world_xz) / tile_m;
+	float sp0 = sqrt(9.81 / max(tile_m, 1.0)) * 0.22;
+	vec2 b0 = texture(flow_waves_tex, pw - vec2(0.0, fract(t * sp0))).ba;
+	mat2 rot22 = mat2(vec2(0.927, 0.375), vec2(-0.375, 0.927));
+	vec2 b1 = texture(flow_waves_tex, rot22 * pw + vec2(0.19, 0.43) - vec2(0.0, fract(t * sp0 * 1.45))).rg;
+	return vec4(b0, b1);
+#endif
+}
+
+vec4 nextgen_wind_sample_grad(vec2 p, vec2 gx, vec2 gy, vec2 wdir, float t) {
+#if CURRENT_RENDERER != RENDERER_COMPATIBILITY
+	return textureGrad(flowing_water_wind_map, p, gx, gy);
+#else
+	vec2 wd = wdir / max(length(wdir), 1e-3);
+	return textureGrad(flow_waves_tex, p - wd * (t * 0.22), gx, gy).barg;
+#endif
+}
+
+vec2 nextgen_wind_caustic_slope(vec2 q, float t) {
+#if CURRENT_RENDERER != RENDERER_COMPATIBILITY
+	return textureLod(flowing_water_wind_map, q, 0.0).ba - 0.5;
+#else
+	return textureLod(flow_waves_tex, q - vec2(t * 0.04, t * 0.07), 0.0).rg - 0.5;
+#endif
+}
 
 // --- per-style Nextgen uniforms ---------------------------------------------
 uniform float style_nextgen_roller = 1.0;
@@ -109,12 +146,38 @@ vec2 nextgen_roller_shift(vec2 slope, float live, vec2 flow, float crest) {
 }
 
 // 2-band spectral swell height and horizontal orbital shift (PERIOD_0 = 24.0 m).
-float nextgen_spectral_swell(vec2 world_xz, float wind_strength, out vec2 orbit_xz, out vec2 long_slope) {
+float nextgen_spectral_swell(vec2 world_xz, float wind_strength, float t, vec2 wdir, out vec2 orbit_xz, out vec2 long_slope) {
+#if CURRENT_RENDERER != RENDERER_COMPATIBILITY
 	float h = textureLod(flowing_water_wind_height, world_xz / 24.0, 0.0).r;
 	vec2 tilt = textureLod(flowing_water_wind_map, world_xz / 24.0, 0.0).rg - 0.5;
 	orbit_xz = -0.10 * wind_strength * tilt;
 	long_slope = tilt * 0.46 * wind_strength;
 	return h * 0.78 * wind_strength;
+#else
+	// Analytical 6-mode directional gravity-wave swell (zero vertex texture units in WebGL2)
+	vec2 wd = wdir / max(length(wdir), 1e-3);
+	vec2 wp = vec2(-wd.y, wd.x);
+	float h = 0.0;
+	vec2 grad = vec2(0.0);
+	const float k_arr[6] = float[6](0.28, 0.44, 0.68, 0.35, 0.56, 0.88);
+	const float a_arr[6] = float[6](0.022, 0.015, 0.009, 0.017, 0.011, 0.006);
+	const float ang_arr[6] = float[6](0.12, -0.28, 0.42, -0.16, 0.31, -0.48);
+	const float ph_arr[6] = float[6](0.4, 1.9, 3.7, 5.1, 2.6, 4.4);
+	for (int i = 0; i < 6; i++) {
+		float c = cos(ang_arr[i]);
+		float s = sin(ang_arr[i]);
+		vec2 dir = wd * c + wp * s;
+		float k = k_arr[i];
+		float om = sqrt(9.81 * k);
+		float ph = dot(world_xz, dir * k) - om * t + ph_arr[i];
+		float a = a_arr[i] * wind_strength;
+		h += a * sin(ph);
+		grad += a * cos(ph) * dir * k;
+	}
+	orbit_xz = -0.12 * grad;
+	long_slope = grad * 0.75;
+	return h;
+#endif
 }
 
 // Shoaling shoreward waves over shallow margins (depth < 0.85 m).
@@ -327,16 +390,16 @@ vec3 nextgen_bed_focus(
 		float w_scale = max(wind_strength, 0.42);
 		vec2 q = still * inv_p;
 		vec2 ep = vec2(span * inv_p, 0.0);
-		vec2 s0 = textureLod(flowing_water_wind_map, q, 0.0).ba - 0.5;
-		vec2 sl = textureLod(flowing_water_wind_map, q - ep, 0.0).ba - 0.5;
-		vec2 sr = textureLod(flowing_water_wind_map, q + ep, 0.0).ba - 0.5;
-		vec2 sd = textureLod(flowing_water_wind_map, q - ep.yx, 0.0).ba - 0.5;
-		vec2 su = textureLod(flowing_water_wind_map, q + ep.yx, 0.0).ba - 0.5;
+		vec2 s0 = nextgen_wind_caustic_slope(q, t);
+		vec2 sl = nextgen_wind_caustic_slope(q - ep, t);
+		vec2 sr = nextgen_wind_caustic_slope(q + ep, t);
+		vec2 sd = nextgen_wind_caustic_slope(q - ep.yx, t);
+		vec2 su = nextgen_wind_caustic_slope(q + ep.yx, t);
 		vec2 q2 = mat2(vec2(0.8, 0.6), vec2(-0.6, 0.8)) * (still * (inv_p * 1.52)) + vec2(t * 0.045, -t * 0.032);
-		vec2 s2l = textureLod(flowing_water_wind_map, q2 - ep * 1.52, 0.0).ba - 0.5;
-		vec2 s2r = textureLod(flowing_water_wind_map, q2 + ep * 1.52, 0.0).ba - 0.5;
-		vec2 s2d = textureLod(flowing_water_wind_map, q2 - ep.yx * 1.52, 0.0).ba - 0.5;
-		vec2 s2u = textureLod(flowing_water_wind_map, q2 + ep.yx * 1.52, 0.0).ba - 0.5;
+		vec2 s2l = nextgen_wind_caustic_slope(q2 - ep * 1.52, t);
+		vec2 s2r = nextgen_wind_caustic_slope(q2 + ep * 1.52, t);
+		vec2 s2d = nextgen_wind_caustic_slope(q2 - ep.yx * 1.52, t);
+		vec2 s2u = nextgen_wind_caustic_slope(q2 + ep.yx * 1.52, t);
 		n0 = s0 * w_scale * 0.85;
 		gx = ((sr - sl) + 0.62 * (s2r - s2l)) * w_scale;
 		gz = ((su - sd) + 0.62 * (s2u - s2d)) * w_scale;
@@ -518,7 +581,9 @@ vec3 nextgen_direct_sun_light(
 	vec3 cam_up,
 	vec3 n_var_v,
 	vec2 px_x,
-	vec2 px_z
+	vec2 px_z,
+	vec2 wdir,
+	float t
 ) {
 	if (L.y <= 0.01) {
 		return vec3(0.0);
@@ -558,8 +623,8 @@ vec3 nextgen_direct_sun_light(
 	if (nh > 0.76 && activity > 0.01 && V.y > 0.04 && V.y < 0.80 && glitter_scale > 0.001) {
 		const mat2 coord = mat2(vec2(0.894, -0.826), vec2(0.677, 0.732));
 		float tile_s = lake ? 1.65 : 1.35;
-		vec4 fac = textureGrad(flowing_water_wind_map, coord * world_xz / tile_s,
-			coord * px_x / tile_s, coord * px_z / tile_s) - 0.5;
+		vec4 fac = nextgen_wind_sample_grad(coord * world_xz / tile_s,
+			coord * px_x / tile_s, coord * px_z / tile_s, wdir, t) - 0.5;
 		vec2 slope = fac.ba * (2.8 * min(max(wind_strength, 0.5), 1.3));
 		vec3 facet = normalize(N + vec3(slope.x, 0.0, slope.y));
 		float align = clamp(dot(facet, H), 0.0, 1.0);
@@ -628,6 +693,7 @@ vec3 nextgen_close_foam_stack(
 
 // Soft 5-tap planar mirror lookup for rough water; cheap 2-tap anti-shimmer at distance
 vec3 nextgen_sample_mirror(vec2 uv, float rough, float dist) {
+#if CURRENT_RENDERER != RENDERER_COMPATIBILITY
 	vec2 c_uv = clamp(uv, vec2(0.002), vec2(0.998));
 	vec3 col = texture(flowing_water_mirror_tex, c_uv).rgb;
 	if (rough > 0.14) {
@@ -642,6 +708,9 @@ vec3 nextgen_sample_mirror(vec2 uv, float rough, float dist) {
 		col = col * 0.5 + texture(flowing_water_mirror_tex, clamp(c_uv + vec2(b, b * 1.3), vec2(0.002), vec2(0.998))).rgb * 0.5;
 	}
 	return col;
+#else
+	return vec3(0.0);
+#endif
 }
 
 #endif

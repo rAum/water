@@ -220,7 +220,7 @@ func _build_scene() -> void:
 
 	var mgr := get_tree().root.get_node_or_null("WaterManager")
 	if mgr != null:
-		mgr.draw_distance = 2800.0
+		mgr.draw_distance = 1400.0 if OS.has_feature("web") else 2800.0
 
 	# 3. WaterRiver node (NEXTGEN by default, 5 x 1 km segments, realistic 220 m3/s flow)
 	_river = WaterRiver.new()
@@ -484,7 +484,7 @@ func _build_landmarks(curve: Curve3D) -> void:
 		t_mmi.multimesh = t_mm
 		t_mmi.material_override = tree_mat
 		t_mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
-		t_mmi.visibility_range_end = 1150.0
+		t_mmi.visibility_range_end = 700.0 if OS.has_feature("web") else 1150.0
 		t_mmi.visibility_range_end_margin = 180.0
 		t_mmi.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
 		trees_root.add_child(t_mmi)

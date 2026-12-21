@@ -102,6 +102,7 @@ func update_mirror(
 	if Engine.is_editor_hint() or main_cam == null or not is_instance_valid(main_cam) \
 			or camera_under or quality < 2 \
 			or (main_cam.cull_mask & MIRROR_WATER_LAYER) == 0 \
+			or RenderingServer.get_current_rendering_method() == "gl_compatibility" \
 			or DisplayServer.get_name() == "headless":
 		deactivate()
 		return

@@ -3113,7 +3113,8 @@ func _update_lod() -> void:
 		if not is_instance_valid(c):
 			continue
 		var mats := _segment_materials(_chunk_segments[n] if n < _chunk_segments.size() else 0)
-		var d := cam_pos.distance_to(c.global_transform * c.custom_aabb.get_center())
+		var aabb := c.global_transform * c.custom_aabb
+		var d := cam_pos.distance_to(cam_pos.clamp(aabb.position, aabb.end))
 		# hysteresis so the switch never flickers; the far variant only drops
 		# effects that have already faded out by this distance, so no pop
 		var is_far: bool = c.material_override == mats[1]

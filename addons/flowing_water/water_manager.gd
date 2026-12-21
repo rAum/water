@@ -263,7 +263,7 @@ func _enter_tree() -> void:
 
 func _ready() -> void:
 	if not Engine.is_editor_hint():
-		if is_steam_deck():
+		if is_steam_deck() or is_web():
 			quality = Quality.DECK
 		_resolve_adapters()
 	_apply_quality()
@@ -842,6 +842,11 @@ func add_splash(pos: Vector3, vel: Vector3, strength: float, radius: float = 0.3
 
 static func is_steam_deck() -> bool:
 	return OS.get_environment("SteamDeck") == "1"
+
+
+## True on WebGL2 / HTML5 browser exports.
+static func is_web() -> bool:
+	return OS.has_feature("web")
 
 
 func preset_value(key: String) -> Variant:
