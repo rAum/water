@@ -1,0 +1,34 @@
+[gd_resource type="Resource" script_class="WaterStyle" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://addons/flowing_water/styles/water_style.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+shader_variant = 3
+absorption = Color(0.65, 0.42, 0.25, 1)
+scatter_color = Color(0.08, 0.055, 0.03, 1)
+clarity = 0.25
+turbidity = 0.88
+sediment_color = Color(0.34, 0.24, 0.13, 1)
+turbidity_variation = 0.65
+caustics_strength = 0.0
+caustics_size = 1.6
+detail_at_rest = 0.45
+detail_at_speed = 1.3
+standing_wave_height = 0.14
+surface_slicks = 0.0
+refraction_strength = 0.6
+foam_color = Color(0.92, 0.88, 0.8, 1)
+foam_water_tint = 0.85
+foam_amount = 1.2
+foam_softness = 0.14
+foam_tile_size = 2.2
+shore_foam = 0.75
+roughness = 0.09
+specular = 0.34
+nextgen_roller_strength = 1.35
+nextgen_glitter_strength = 0.55
+nextgen_subsurface_scatter = 0.75
+nextgen_polarizer = 0.0
+nextgen_swash_strength = 1.1
+nextgen_close_foam_parallax = 1.1

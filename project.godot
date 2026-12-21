@@ -103,3 +103,39 @@ flowing_water_wetness={
 "type": "float",
 "value": 0.0
 }
+flowing_water_wind_map={
+"type": "sampler2D",
+"value": ""
+}
+flowing_water_wind_height={
+"type": "sampler2D",
+"value": ""
+}
+flowing_water_sun_dir={
+"type": "vec3",
+"value": Vector3(0.421637, 0.737865, 0.527046)
+}
+flowing_water_sun_color={
+"type": "vec3",
+"value": Vector3(1, 0.96, 0.9)
+}
+flowing_water_vortex_pos={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 1)
+}
+flowing_water_vortex_params={
+"type": "vec4",
+"value": Vector4(0, 0, 14, 3.3)
+}
+flowing_water_mirror_tex={
+"type": "sampler2D",
+"value": ""
+}
+flowing_water_mirror_plane={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+flowing_water_mirror_cam_pos={
+"type": "vec3",
+"value": Vector3(0, -100000, 0)
+}

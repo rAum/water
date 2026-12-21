@@ -283,6 +283,59 @@ g = shade, ba = relief slopes). Slopes are dh/du, dh/dv with v downstream and
 0.5 = flat. The maps must tile, and no column of the foam map may be whiter
 than the rest, or it draws a permanent lane down the river.
 
+### NEXTGEN variant
+
+Set a style's `shader_variant` to **NEXTGEN** (`WaterStyle.Variant.NEXTGEN`)
+for the upgraded, physically grounded renderer designed for every regime from
+shallow streams and boulder rapids to wide meandering rivers and lakes:
+
+- **2-band directional spectral wind**: 80-mode GPU compute spectrum
+  (`render/wind_spectrum.glsl`) with compute-generated mipmaps
+  (`render/wind_mipgen.glsl`) for anti-tiled swells, cat's-paws and capillary
+  ripples. Zero GPU cost when no visible body uses `NEXTGEN`.
+- **Rolling wave packets & orbital lift**: 6 staggered finite-duration rolling
+  wave packets over deeper rapids, mirrored on the CPU in
+  `WaterRiver.drawn_height()` for buoyancy and underwater detection.
+- **3D Snell refraction & wave-coupled Jacobian caustics**: shallow-safe
+  two-sample bed ray refraction and subtle chromatically dispersed caustics
+  driven by the wave maps in rivers and the wind spectrum in lakes.
+- **Two-segment Beer-Lambert optics**: clear shallows over dark deep channels,
+  streak-modulated subsurface aeration and backlit breaking crest translucency.
+- **Linear-HDR planar reflections & sun glitter**: half-resolution planar mirror
+  (`render/water_planar_mirror.gd`) for lakes and gentle rivers (with SSR
+  fallback and live preview in the 3D editor viewport), exact s/p Fresnel, an
+  adjustable polarizing analyser (`nextgen_polarizer`), anisotropic GGX sun
+  disk with capillary micro-facet glitter, and advected close-range 3D foam
+  bubble relief.
+
+Built-in NEXTGEN presets live in `styles/`:
+
+| Preset | Look |
+|---|---|
+| `nextgen_mountain_stream.tres` | Clear fast alpine stream with crisp caustics and rolling rapids |
+| `nextgen_great_river.tres` | Wide river tuned from 0.3 m gravel bars down to 30 m deep gorges |
+| `nextgen_lake.tres` | Still lake with spectral wind swells, shoaling swash and planar reflections |
+| `nextgen_lowland.tres` | Slow meandering lowland river with subtle silt and glassy slicks |
+| `nextgen_muddy_flood.tres` | High-turbidity flood water with heavy sediment scattering |
+
+**Whirlpools (`WaterVortex`)**: add a `WaterVortex` node over any water body
+for a free-surface Euler pressure-balance funnel with swirling inward velocity
+injected into `WaterManager` CPU queries (so floaters spiral in and tilt with
+the funnel walls). It includes an interactive 3D gizmo with draggable handles
+for core radius, outer radius and funnel depth (with Undo/Redo).
+
+**Editor UX & DX**:
+- The `WaterStyle` inspector shows only the parameter groups relevant to the
+  active `shader_variant`.
+- A compact **Water** button in the 3D viewport toolbar opens a live,
+  non-destructive preview popup for quality/platform (`High`, `Medium`,
+  `Deck / Web`, `Low`), debug view, storm turbidity, rain and editor planar
+  mirror preview.
+- `WaterRiver` displays length/segment/speed/depth telemetry, warns on
+  kilometre-scale baking settings, and provides 1-click **Stream**, **River**
+  and **Great River** scale presets plus `bake_row_step`, `chunk_length` and
+  `max_bake_depth`.
+
 ### From clear to muddy
 
 Two different things make water hard to see through, and the style has a
@@ -658,8 +711,8 @@ on macOS only, with that demo and a waterfall scene:
 
 | On Compatibility | |
 |---|---|
-| Works | every quality preset and style with the same shader variants: flow, foam, waves, refraction, depth colour, caustics, screen-space reflections, waterfalls with spray and mist, rain, wet banks, floaters and queries; player ripples and wake foam (a canvas-shader fallback for the compute simulation, one step per frame) |
-| Off | splash particles |
+| Works | every quality preset and style with the same shader variants (including `NEXTGEN`): flow, foam, waves, refraction, depth colour, caustics, screen-space reflections, waterfalls with spray and mist, rain, wet banks, floaters and queries; player ripples and wake foam (a canvas-shader fallback for the compute simulation, one step per frame). `NEXTGEN` stays within 16 fragment samplers by falling back to an animated wind map and analytical 6-mode vertex swell, and web exports automatically select `Quality.DECK` |
+| Off | splash particles; `NEXTGEN` planar mirror (falls back to SSR + sky IBL) |
 | Simpler | under water: environment fog instead of the underwater pass (no shafts, particles, lens or waterline); the bake's pressure solve runs on the CPU |
 | Looks different | the scene is brighter and mist is fainter: the renderer has no SSAO and blends in sRGB |
 

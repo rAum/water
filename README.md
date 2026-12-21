@@ -72,6 +72,24 @@ the water it carries. Heavy falls fill the gap back to the rock (below;
 above, with `fall_fill` at 0). To try it, open this repository in Godot 4.7
 and run the [waterfall gallery](experiments/waterfalls/README.md).
 
+## What's new in 1.4.0
+
+- **NEXTGEN water variant** (`WaterStyle.Variant.NEXTGEN`): optional
+  physically grounded renderer with 2-band GPU spectral wind, rolling wave
+  packets, 3D Snell refraction, wave-coupled Jacobian caustics, two-segment
+  Beer-Lambert depth optics, half-resolution linear-HDR planar reflections,
+  anisotropic GGX sun glitter, polarizer and advected close-range foam relief.
+  Adds zero GPU cost when no visible body uses `NEXTGEN`.
+- **`WaterVortex` node**: free-surface Euler pressure-balance whirlpool with
+  CPU buoyancy/velocity queries and an interactive 3D gizmo (Undo/Redo).
+- **WebGL2 / Compatibility support**: `NEXTGEN` runs on `gl_compatibility`
+  within the 16-sampler limit via animated wind fallback and analytical
+  6-mode vertex swell, with automatic `Quality.DECK` on web exports.
+- **Editor UX/DX**: contextual `WaterStyle` inspector, five ready-made
+  `nextgen_*.tres` presets, a 3D viewport **Water** live preview toolbar,
+  river telemetry, scale warnings and 1-click **Stream / River / Great River**
+  presets (`bake_row_step`, `chunk_length`, `max_bake_depth`).
+
 ## Install
 
 1. Copy [`addons/flowing_water/`](addons/flowing_water) into your project's

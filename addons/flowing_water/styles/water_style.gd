@@ -9,21 +9,26 @@ extends Resource
 
 ## REALISTIC: procedural detail. STYLIZED: bands and hard foam edges.
 ## FLOW_TEXTURES (the default): wave and foam maps that ride the baked current; on ponds
-## the waves run with the wind.
-enum Variant { REALISTIC, STYLIZED, FLOW_TEXTURES }
+## the waves run with the wind. NEXTGEN: upgraded physical variant (2-band spectral wind,
+## rolling wave packets, 3D Snell bed-ray refraction, wave-coupled Jacobian caustics,
+## two-segment Beer-Lambert optics, planar reflections, anisotropic sun glitter & vortex).
+enum Variant { REALISTIC, STYLIZED, FLOW_TEXTURES, NEXTGEN }
 
 const WAVE_MAPS_PATH := "res://addons/flowing_water/render/water_flow_waves.png"
 const FOAM_MAP_PATH := "res://addons/flowing_water/render/water_flow_foam.png"
 
 ## Which compiled shader variant this style uses. Bodies that blend at a
-## junction must use the same variant.
+## junction must use the same variant. Changing this updates visible inspector groups.
 @export var shader_variant: Variant = Variant.FLOW_TEXTURES:
 	set(v):
 		shader_variant = v
 		emit_changed()
+		notify_property_list_changed()
 
 @export_group("Colour")
-## Light absorbed per metre of water, per channel. Higher = murkier.
+## Inverse RGB absorption coefficient per metre of water (NOT the target colour).
+## Higher R absorbs red light first -> bluer water; higher B absorbs blue -> warmer/olive water.
+## Examples: mountain Color(0.35, 0.12, 0.08), lowland Color(0.45, 0.25, 0.55).
 @export var absorption: Color = Color(0.25, 0.06, 0.04):
 	set(v):
 		absorption = v
@@ -268,6 +273,54 @@ const FOAM_MAP_PATH := "res://addons/flowing_water/render/water_flow_foam.png"
 		depth_gradient = v
 		emit_changed()
 
+@export_group("Nextgen")
+## Strength of staggered rolling wave packets and orbital crest lift in rapids.
+@export_range(0.0, 2.0) var nextgen_roller_strength: float = 1.0:
+	set(v):
+		nextgen_roller_strength = v
+		emit_changed()
+## Strength of wind-aligned anisotropic sun glitter and low-sun horizon arc.
+@export_range(0.0, 2.0) var nextgen_glitter_strength: float = 1.0:
+	set(v):
+		nextgen_glitter_strength = v
+		emit_changed()
+## Strength of backlit crest translucency and submerged aerated bubble scattering.
+@export_range(0.0, 2.0) var nextgen_subsurface_scatter: float = 1.0:
+	set(v):
+		nextgen_subsurface_scatter = v
+		emit_changed()
+## Polarizing lens analyser (0 = unfiltered, 1 = cuts s-polarized surface glare).
+@export_range(0.0, 1.0) var nextgen_polarizer: float = 0.0:
+	set(v):
+		nextgen_polarizer = v
+		emit_changed()
+## Strength of shoaling shoreward swash waves and meniscus edge foam.
+@export_range(0.0, 2.0) var nextgen_swash_strength: float = 1.0:
+	set(v):
+		nextgen_swash_strength = v
+		emit_changed()
+## Strength of close-range advected 3D foam bubble relief over wet foam bases.
+@export_range(0.0, 2.0) var nextgen_close_foam_parallax: float = 1.0:
+	set(v):
+		nextgen_close_foam_parallax = v
+		emit_changed()
+
+
+func _validate_property(property: Dictionary) -> void:
+	var name: String = property["name"]
+	var usage: int = property["usage"]
+	var hide := false
+	if name.begins_with("nextgen_"):
+		hide = shader_variant != Variant.NEXTGEN
+	elif name in ["color_bands", "hard_foam_edge", "shoreline_width", "sharp_highlights", "depth_gradient"]:
+		hide = shader_variant != Variant.STYLIZED
+	elif name in ["wave_maps", "foam_map", "chop_tile_size", "swell_tile_size", "foam_map_tile_size", "chop_speed", "swell_speed", "speed_whitewater"]:
+		hide = shader_variant != Variant.FLOW_TEXTURES and shader_variant != Variant.NEXTGEN
+	elif name == "foam_texture":
+		hide = shader_variant == Variant.FLOW_TEXTURES or shader_variant == Variant.NEXTGEN
+	if hide:
+		property["usage"] = usage & ~PROPERTY_USAGE_EDITOR
+
 
 static var _fallback: WaterStyle
 
@@ -284,7 +337,7 @@ static func or_default(style: WaterStyle) -> WaterStyle:
 ## Writes every style parameter into a ShaderMaterial, with an optional prefix
 ## ("style_b_" for the second style of a junction blend).
 func apply_to_material(mat: ShaderMaterial, prefix: String = "style_") -> void:
-	if shader_variant == Variant.FLOW_TEXTURES and prefix == "style_":
+	if (shader_variant == Variant.FLOW_TEXTURES or shader_variant == Variant.NEXTGEN) and prefix == "style_":
 		mat.set_shader_parameter("flow_waves_tex", wave_maps if wave_maps != null else load(WAVE_MAPS_PATH))
 		mat.set_shader_parameter("flow_streaks_tex", foam_map if foam_map != null else load(FOAM_MAP_PATH))
 		mat.set_shader_parameter("flowtex_chop_tile", chop_tile_size)
@@ -293,6 +346,13 @@ func apply_to_material(mat: ShaderMaterial, prefix: String = "style_") -> void:
 		mat.set_shader_parameter("flowtex_chop_speed", chop_speed)
 		mat.set_shader_parameter("flowtex_swell_speed", swell_speed)
 		mat.set_shader_parameter("flowtex_whitewater", speed_whitewater)
+	if shader_variant == Variant.NEXTGEN:
+		mat.set_shader_parameter(prefix + "nextgen_roller", nextgen_roller_strength)
+		mat.set_shader_parameter(prefix + "nextgen_glitter", nextgen_glitter_strength)
+		mat.set_shader_parameter(prefix + "nextgen_scatter", nextgen_subsurface_scatter)
+		mat.set_shader_parameter(prefix + "nextgen_polarizer", nextgen_polarizer)
+		mat.set_shader_parameter(prefix + "nextgen_swash", nextgen_swash_strength)
+		mat.set_shader_parameter(prefix + "nextgen_close_foam", nextgen_close_foam_parallax)
 	mat.set_shader_parameter(prefix + "absorption", Vector3(absorption.r, absorption.g, absorption.b))
 	mat.set_shader_parameter(prefix + "scatter_color", Vector3(scatter_color.r, scatter_color.g, scatter_color.b))
 	mat.set_shader_parameter(prefix + "sediment_color", Vector3(sediment_color.r, sediment_color.g, sediment_color.b))
