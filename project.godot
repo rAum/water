@@ -139,3 +139,23 @@ flowing_water_mirror_cam_pos={
 "type": "vec3",
 "value": Vector3(0, -100000, 0)
 }
+flowing_water_skyline_tops={
+"type": "sampler2D",
+"value": ""
+}
+flowing_water_skyline_ground={
+"type": "sampler2D",
+"value": ""
+}
+flowing_water_skyline_rect={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+flowing_water_skyline_light={
+"type": "vec3",
+"value": Vector3(0.3, 0.38, 0.5)
+}
+flowing_water_skyline_tree={
+"type": "vec3",
+"value": Vector3(0.017, 0.024, 0.014)
+}

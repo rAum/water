@@ -615,7 +615,33 @@ active near the player; 3 fewer when not):
 
 Screen-space reflections (banks, rocks and trees mirrored in calm water)
 are compiled only into `water_full`; the Deck preset keeps sky reflections
-only.
+only, unless you give it a skyline.
+
+### Cheap reflections: the skyline map
+
+`NEXTGEN` water can mirror banks and woods off a map of heights instead of
+the screen. It works on every quality level, fills what planar and
+screen-space reflections miss, and does not break off at the screen's edge.
+It shows soft shapes in the ground's colour, not a picture: no trunks, no
+houses or rocks unless you put them into the heights. Nothing is mirrored
+until you give it a map:
+
+```gdscript
+# heights: one float (m, world) per metre of ground, row by row along +z
+var area := Rect2(-256, -256, 512, 512)              # world x, z
+var trees := [[Vector3(10, 2, -40), 18.0, 2.4, 0.0]] # foot, height, crown radius, 0 cone .. 1 dome
+var tops := WaterSkylineMap.tops(heights, 512, 512, area, trees)
+WaterManager.set_skyline(tops, ground_colour, area)  # ground_colour: the ground seen from above
+WaterManager.skyline_light = sky_colour              # linear; follow the time of day
+```
+
+`skyline_tree_color` tints the trees, `skyline_enabled` switches it (for
+example off on the levels that have SSR), and `clear_skyline()` forgets the
+map when the level changes. The shader walks up to 17 steps of one read each
+(10 on far chunks) and stops at the first solid hit. In one game on an M4 Pro
+it took about 0.2 ms at 1600×900 with 0.77 render scale; it has
+not been measured on a Deck. Not available on Compatibility, where the
+sampler limit is already used up.
 
 Far chunks switch to the `_far` variant with hysteresis at a distance where
 vertex waves and refraction have already faded to zero, so there is no pop.
@@ -712,7 +738,7 @@ on macOS only, with that demo and a waterfall scene:
 | On Compatibility | |
 |---|---|
 | Works | every quality preset and style with the same shader variants (including `NEXTGEN`): flow, foam, waves, refraction, depth colour, caustics, screen-space reflections, waterfalls with spray and mist, rain, wet banks, floaters and queries; player ripples and wake foam (a canvas-shader fallback for the compute simulation, one step per frame). `NEXTGEN` stays within 16 fragment samplers by falling back to an animated wind map and analytical 6-mode vertex swell, and web exports automatically select `Quality.DECK` |
-| Off | splash particles; `NEXTGEN` planar mirror (falls back to SSR + sky IBL) |
+| Off | splash particles; `NEXTGEN` planar mirror and skyline map (falls back to SSR + sky IBL) |
 | Simpler | under water: environment fog instead of the underwater pass (no shafts, particles, lens or waterline); the bake's pressure solve runs on the CPU |
 | Looks different | the scene is brighter and mist is fainter: the renderer has no SSAO and blends in sRGB |
 
