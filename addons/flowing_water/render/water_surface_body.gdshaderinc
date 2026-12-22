@@ -1766,6 +1766,17 @@ void fragment() {
 				refl_hit = max(plane_match, hit.a);
 			}
 #endif
+#if CURRENT_RENDERER != RENDERER_COMPATIBILITY
+			// where neither has an image: banks and woods off the map of heights
+			if (flowing_water_skyline_rect.z > 0.0 && refl_hit < 0.95 && fresnel > 0.03) {
+				vec3 n_sky = normalize(v_norm0 - v_side * sl_m.x - v_tan * sl_m.y);
+				vec4 land = water_skyline(v_world, reflect(-view_dir, n_sky),
+					fract(52.9829189 * fract(dot(FRAGCOORD.xy, vec2(0.06711056, 0.00583715)))));
+				float land_w = (1.0 - refl_hit) * land.a;
+				refl_rgb = (refl_rgb * refl_hit + land.rgb * land_w) / max(refl_hit + land_w, 1e-4);
+				refl_hit += land_w;
+			}
+#endif
 			if (refl_hit > 0.005) {
 				float k = clamp(refl_hit * mirror, 0.0, 1.0);
 				EMISSION = LINEAR_TO_OUT(emission + refl_rgb * fresnel * k);

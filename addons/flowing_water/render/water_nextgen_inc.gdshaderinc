@@ -23,6 +23,11 @@
 global uniform sampler2D flowing_water_wind_map : filter_linear_mipmap, repeat_enable;
 global uniform sampler2D flowing_water_wind_height : filter_linear, repeat_enable;
 global uniform sampler2D flowing_water_mirror_tex : filter_linear, repeat_disable;
+global uniform sampler2D flowing_water_skyline_tops : filter_linear_mipmap, repeat_disable;
+global uniform sampler2D flowing_water_skyline_ground : source_color, filter_linear_mipmap, repeat_disable;
+global uniform vec4 flowing_water_skyline_rect;   // xy = low corner (m), zw = 1 / size; 0 = off
+global uniform vec3 flowing_water_skyline_light;
+global uniform vec3 flowing_water_skyline_tree;
 #endif
 global uniform vec4 flowing_water_mirror_plane;   // y = plane_y, w = active (0/1)
 global uniform vec3 flowing_water_mirror_cam_pos;
@@ -696,6 +701,65 @@ vec3 nextgen_close_foam_stack(
 	vec3 shaded = foam_col * relief * wet_to_dry;
 	return mix(foam_col, shaded, close_w);
 }
+
+#if CURRENT_RENDERER != RENDERER_COMPATIBILITY
+// Banks and woods off a map of heights (WaterManager.set_skyline): the mirrored ray is walked
+// outward in growing steps, each reading the mip its own length calls for, so a far wood is a
+// soft hedge and never flickers. Returns what it meets (rgb) and how surely (a).
+#ifdef FLOW_TEXTURES_FAR
+#define SKYLINE_STEPS 10
+#define SKYLINE_GROW 1.6
+#else
+#define SKYLINE_STEPS 17
+#define SKYLINE_GROW 1.29
+#endif
+vec4 water_skyline(vec3 from, vec3 dir, float jitter) {
+	float run = length(dir.xz);
+	if (run < 0.25) {
+		return vec4(0.0);      // straight up: only sky there
+	}
+	vec2 along = dir.xz / run;
+	float climb = max(dir.y, 0.015) / run;
+	float len = 1.5;
+	// texels per metre: the mips below are chosen in metres
+	float fine = float(textureSize(flowing_water_skyline_tops, 0).x) * flowing_water_skyline_rect.z;
+	float s = 0.4 - len * jitter;
+	float open = 1.0;
+	float met = 0.0;
+	float wood = 0.0;
+	for (int i = 0; i < SKYLINE_STEPS; i++) {
+		s += len;
+		vec2 uv = (from.xz + along * s - flowing_water_skyline_rect.xy) * flowing_water_skyline_rect.zw;
+		if (any(lessThan(uv, vec2(0.0))) || any(greaterThan(uv, vec2(1.0)))) {
+			break;
+		}
+		vec2 t = textureLod(flowing_water_skyline_tops, uv, max(log2(len * 0.2 * fine), 0.0)).rg;
+		float a = smoothstep(0.0, 0.3 + len * 0.05, t.r - from.y - climb * s) * mix(1.0, 0.85, t.g);
+		met += open * a * s;
+		wood += open * a * t.g;
+		open *= 1.0 - a;
+		if (open < 0.04 || climb * s > 110.0) {
+			break;
+		}
+		len *= SKYLINE_GROW;
+	}
+	float hit = 1.0 - open;
+	if (hit < 0.01) {
+		return vec4(0.0);
+	}
+	met /= hit;
+	wood /= hit;
+	vec2 at = (from.xz + along * met - flowing_water_skyline_rect.xy) * flowing_water_skyline_rect.zw;
+	vec3 ground = textureLod(flowing_water_skyline_ground, at,
+		max(log2((2.0 + met * 0.1) * float(textureSize(flowing_water_skyline_ground, 0).x) * flowing_water_skyline_rect.z), 0.0)).rgb;
+	vec3 col = mix(ground, flowing_water_skyline_tree, wood);
+	// we see the side that faces the water
+	vec3 n = normalize(vec3(-along.x, 0.7, -along.y));
+	vec3 light = flowing_water_skyline_light * 0.9
+		+ flowing_water_sun_color * max(dot(n, flowing_water_sun_dir), 0.0) * 0.9;
+	return vec4(col * light, hit);
+}
+#endif
 
 // Soft 5-tap planar mirror lookup for rough water; cheap 2-tap anti-shimmer at distance
 vec3 nextgen_sample_mirror(vec2 uv, float rough, float dist) {

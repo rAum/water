@@ -205,6 +205,53 @@ var _junctions: Array[Node3D] = []
 var _ripples: RippleSim
 var _wind_spec: WaterWindSpectrum
 var _planar_mirror: WaterPlanarMirror
+
+## Gives smooth NEXTGEN water something to mirror where neither the planar mirror nor the
+## screen has an image: off the screen's edge, and on the Deck and Low levels, which have no
+## screen-space reflections. The mirrored ray is walked over a map of heights, so banks and
+## woods are soft shapes in the ground's colour. Cheap; Forward+ and Mobile only.
+## `tops`: WaterSkylineMap.tops(). `ground`: the ground's colour from above (sRGB, with
+## mipmaps). Both cover `area` (world x, z). The map does not move: call it again, or
+## clear_skyline(), when the level changes.
+func set_skyline(tops: Texture2D, ground: Texture2D, area: Rect2) -> void:
+	_skyline_rect = Vector4(area.position.x, area.position.y, 1.0 / area.size.x, 1.0 / area.size.y)
+	RenderingServer.global_shader_parameter_set("flowing_water_skyline_tops", tops)
+	RenderingServer.global_shader_parameter_set("flowing_water_skyline_ground", ground)
+	_skyline_textures = [tops, ground]
+	_publish_skyline()
+
+
+func clear_skyline() -> void:
+	_skyline_rect = Vector4.ZERO
+	_publish_skyline()
+
+
+func _publish_skyline() -> void:
+	RenderingServer.global_shader_parameter_set("flowing_water_skyline_rect",
+			_skyline_rect if skyline_enabled else Vector4.ZERO)
+
+
+var _skyline_rect := Vector4.ZERO         # zero: no map given
+var _skyline_textures: Array = []         # the globals do not keep them alive
+
+## Off: the map of set_skyline() is kept but not mirrored (a level that has SSR may skip it).
+var skyline_enabled := true:
+	set(v):
+		skyline_enabled = v
+		_publish_skyline()
+
+## The sky's light on what set_skyline() mirrors (linear). Follow the hour of the day with it.
+var skyline_light := Color(0.3, 0.38, 0.5):
+	set(v):
+		skyline_light = v
+		RenderingServer.global_shader_parameter_set("flowing_water_skyline_light", Vector3(v.r, v.g, v.b))
+
+## The mirrored trees' colour (linear).
+var skyline_tree_color := Color(0.017, 0.024, 0.014):
+	set(v):
+		skyline_tree_color = v
+		RenderingServer.global_shader_parameter_set("flowing_water_skyline_tree", Vector3(v.r, v.g, v.b))
+
 var _vortex_published := false
 ## When true, live half-res planar reflections for NEXTGEN water also render inside the 3D editor viewport.
 var editor_mirror_preview := true:
@@ -1464,6 +1511,11 @@ const SHADER_GLOBALS := {
 	"flowing_water_mirror_tex": ["sampler2D", ""],
 	"flowing_water_mirror_plane": ["vec4", Vector4(0.0, 0.0, 0.0, 0.0)],
 	"flowing_water_mirror_cam_pos": ["vec3", Vector3(0.0, -1e5, 0.0)],
+	"flowing_water_skyline_tops": ["sampler2D", ""],
+	"flowing_water_skyline_ground": ["sampler2D", ""],
+	"flowing_water_skyline_rect": ["vec4", Vector4(0.0, 0.0, 0.0, 0.0)],
+	"flowing_water_skyline_light": ["vec3", Vector3(0.3, 0.38, 0.5)],
+	"flowing_water_skyline_tree": ["vec3", Vector3(0.017, 0.024, 0.014)],
 }
 
 

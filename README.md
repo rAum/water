@@ -72,6 +72,14 @@ the water it carries. Heavy falls fill the gap back to the rock (below;
 above, with `fall_fill` at 0). To try it, open this repository in Godot 4.7
 and run the [waterfall gallery](experiments/waterfalls/README.md).
 
+## What's new in 1.5.0
+
+- **Skyline reflections**: `NEXTGEN` water can mirror banks and woods off a
+  map of heights (`WaterSkylineMap`, `WaterManager.set_skyline()`). A cheap
+  stand-in for screen-space reflections on the Deck and Low presets. Off
+  until you give it a map; see the
+  [manual](addons/flowing_water/README.md#cheap-reflections-the-skyline-map).
+
 ## What's new in 1.4.0
 
 - **NEXTGEN water variant** (`WaterStyle.Variant.NEXTGEN`): optional
