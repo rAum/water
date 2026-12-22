@@ -997,9 +997,12 @@ void fragment() {
 		}
 	}
 #endif
-	// player ripples bend the normal everywhere inside the ripple grid
+	// player ripples bend the normal everywhere inside the ripple grid (their slope is along
+	// world x and z: turned into the surface's own axes, or a wake is lit from the wrong side
+	// wherever the river does not run along z)
 	vec3 rip = ripple_sample(v_world.xz);
-	sl += rip.yz * 2.0;
+	vec3 rip_w = vec3(rip.y, 0.0, rip.z);
+	sl += vec2(dot(rip_w, v_side), dot(rip_w, v_tan)) * 2.0;
 	// --- rain: rings where the drops land, and a pelted, matte surface --------
 	// A drizzle leaves a smooth surface with a wide ring here and there. The
 	// harder it rains the more small, short-lived rings crowd in, until single
@@ -1074,6 +1077,15 @@ void fragment() {
 	}
 	if (from_below) {
 		n_world = -n_world;
+	} else if (v_fall_t < 0.001 && !has_volume) {
+		// A wave face turned from the eye cannot be seen, but a painted slope steeper than the
+		// mesh is drawn all the same: it mirrored what lies under the horizon, took a Fresnel of
+		// 1 (the water's own colour gone) and was a black gash. Lift the mirrored ray back to the
+		// horizon, softly, and tilt the normal to match.
+		vec3 up_ray = reflect(-view_dir, n_world);
+		float sunk = 0.06 - dot(up_ray, v_norm0);
+		up_ray += v_norm0 * 0.5 * (sunk + sqrt(sunk * sunk + 0.0025));
+		n_world = normalize(view_dir + normalize(up_ray));
 	}
 	float ndv = max(dot(n_world, view_dir), 0.02);
 #ifdef NEXTGEN
@@ -1145,6 +1157,10 @@ void fragment() {
 	// as deep and as coloured as it was a step upstream - no seam there)
 	thickness = mix(thickness, min(thickness, baked_depth), smoothstep(0.2, 0.75, v_fall_t));
 	if (fade_out_len_m > 0.001) {
+		// (gone, not only clear: the surface writes depth and would cut a hole in the water under it)
+		if (v_metric.y > fade_out_start_m + fade_out_len_m) {
+			discard;
+		}
 		edge *= 1.0 - clamp((v_metric.y - fade_out_start_m) / fade_out_len_m, 0.0, 1.0);
 	}
 	if (fade_in_len_m > 0.001) {
@@ -1263,7 +1279,9 @@ void fragment() {
 		// part of the transmitted scene, keeping its brightness.
 		if (!from_below && v_fall_t < 0.001) {
 			float r_lum = dot(scene_refr, vec3(0.3, 0.59, 0.11));
-			float shade_w = (1.0 - smoothstep(0.06, 0.25, r_lum)) * smoothstep(0.0, 0.05, thickness);
+			// (only as far as there is water to tint it: over a hand's depth a dark wet bank took
+			// the water's hue and drew a turquoise line along the shore)
+			float shade_w = (1.0 - smoothstep(0.06, 0.25, r_lum)) * smoothstep(0.05, 0.7, thickness);
 			vec3 hue_l = water_hue / max(dot(water_hue, vec3(0.3, 0.59, 0.11)), 1e-3);
 			scene_refr = mix(scene_refr, hue_l * r_lum, shade_w * 0.95);
 		}
